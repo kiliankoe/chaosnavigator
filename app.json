@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "Congress Navigator",
+    "slug": "congress-navigator",
+    "version": "0.1.0",
+    "scheme": "congressnavigator",
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "de.kilko.congressnavigator",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "de.kilko.congressnavigator"
+    },
+    "plugins": ["expo-router"],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
+  }
+}

@@ -1,0 +1,5 @@
+# pnpm installs missing peers at their latest version, which runs ahead of the
+# React Native release Expo supports. Bump these together with the Expo SDK.
+overrides:
+  "@react-native/metro-config": 0.88.2
+  react-dom: 19.3.0

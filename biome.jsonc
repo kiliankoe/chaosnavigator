@@ -1,0 +1,22 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  // Fixtures are verbatim captures, and package.json is rewritten by pnpm.
+  "files": { "includes": ["**", "!fixtures", "!package.json"] },
+  "formatter": { "indentStyle": "space", "indentWidth": 2 },
+  "linter": {
+    "domains": { "react": "all", "project": "recommended" },
+    "rules": {
+      "preset": "recommended",
+      // The label of a native tab takes its text directly.
+      "correctness": {
+        "noReactNativeRawText": {
+          "level": "error",
+          "options": { "skip": ["NativeTabs.Trigger.Label"] }
+        }
+      },
+      "suspicious": { "noExplicitAny": "error", "noConsole": "error" },
+      "style": { "noNonNullAssertion": "error" }
+    }
+  }
+}
