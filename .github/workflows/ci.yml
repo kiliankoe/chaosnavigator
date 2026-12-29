@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint, typecheck and bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - run: nix develop -c pnpm install --frozen-lockfile
+      - run: nix develop -c biome ci --error-on-warnings .
+      - run: nix develop -c shellcheck scripts/fetch-fixtures.sh
+      - run: nix develop -c pnpm typecheck
+      - run: nix develop -c pnpm bundle
