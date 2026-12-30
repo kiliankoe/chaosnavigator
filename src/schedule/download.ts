@@ -1,26 +1,25 @@
-import { parseSchedule, type Schedule } from "./schedule";
-
 /** The last good download, exactly as the server sent it. */
-export type StoredSchedule = { etag: string | null; body: string };
+export type Stored = { etag: string | null; body: string };
 
-export type ScheduleStorage = {
-  read(): Promise<StoredSchedule | null>;
-  write(schedule: StoredSchedule): Promise<void>;
+export type Storage = {
+  read(): Promise<Stored | null>;
+  write(stored: Stored): Promise<void>;
 };
 
-export type ScheduleVersion = { etag: string | null; schedule: Schedule };
+/** Reads a document, and throws when it is unusable. */
+export type Parse<T> = (document: unknown) => T;
 
-/** Reads the stored schedule. Null when there is none or it is unreadable. */
-export async function loadStoredSchedule(
-  storage: ScheduleStorage,
-): Promise<ScheduleVersion | null> {
+export type Version<T> = { etag: string | null; content: T };
+
+/** Reads the stored version. Null when there is none or it is unreadable. */
+export async function loadStored<T>(
+  storage: Storage,
+  parse: Parse<T>,
+): Promise<Version<T> | null> {
   try {
     const stored = await storage.read();
     if (!stored) return null;
-    return {
-      etag: stored.etag,
-      schedule: parseSchedule(JSON.parse(stored.body)),
-    };
+    return { etag: stored.etag, content: parse(JSON.parse(stored.body)) };
   } catch {
     return null;
   }
@@ -30,18 +29,19 @@ export async function loadStoredSchedule(
 const TIMEOUT_MS = 3 * 60_000;
 
 /**
- * Downloads the schedule if it differs from the version with the given ETag,
- * and stores it.
+ * Downloads a document if it differs from the version with the given ETag, and
+ * stores it.
  *
  * Returns null when it did not change. Rejects when the download fails, takes
  * too long or is unusable, and leaves the stored version untouched then.
  */
-export async function refreshSchedule(
+export async function download<T>(
   url: string,
   etag: string | null,
-  storage: ScheduleStorage,
+  storage: Storage,
+  parse: Parse<T>,
   fetch: typeof globalThis.fetch,
-): Promise<ScheduleVersion | null> {
+): Promise<Version<T> | null> {
   const abort = new AbortController();
   const timeout = setTimeout(() => abort.abort(), TIMEOUT_MS);
   try {
@@ -55,9 +55,9 @@ export async function refreshSchedule(
     const body = await response.text();
     const update = {
       etag: response.headers.get("ETag"),
-      schedule: parseSchedule(JSON.parse(body)),
+      content: parse(JSON.parse(body)),
     };
-    // Without space to store it, the schedule is still worth showing.
+    // Without space to store it, the content is still worth showing.
     await storage.write({ etag: update.etag, body }).catch(() => undefined);
     return update;
   } finally {

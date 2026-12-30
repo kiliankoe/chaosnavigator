@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { listOf } from "./lists";
 
 /** All times are milliseconds since the epoch. */
 export type Day = { index: number; start: number; end: number };
@@ -43,19 +44,6 @@ const time = z.iso
   .datetime({ offset: true })
   .transform((iso) => Date.parse(iso));
 const named = z.object({ name: z.string() });
-
-/** Keeps the valid items of a list. */
-function listOf<T extends z.ZodType>(item: T) {
-  return z
-    .array(z.unknown())
-    .nullish()
-    .transform((values) =>
-      (values ?? []).flatMap((value) => {
-        const result = item.safeParse(value);
-        return result.success ? [result.data] : [];
-      }),
-    );
-}
 
 const daySchema = z.object({ index: z.number(), start: time, end: time });
 

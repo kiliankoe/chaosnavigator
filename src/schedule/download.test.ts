@@ -1,33 +1,29 @@
 import { expect, onTestFinished, test, vi } from "vitest";
-import {
-  loadStoredSchedule,
-  refreshSchedule,
-  type ScheduleStorage,
-  type StoredSchedule,
-} from "./refresh";
+import { download, loadStored, type Storage, type Stored } from "./download";
 import { sampleDocument } from "./sample";
+import { parseSchedule } from "./schedule";
 
 const url = "https://example.org/schedule.json";
 
-function version(title: string): StoredSchedule {
+function version(title: string): Stored {
   // The indentation shows whether the body is stored exactly as sent.
   const body = JSON.stringify(sampleDocument([], { title }), null, 2);
   return { etag: `"${title}"`, body };
 }
 
-function storageWith(stored: StoredSchedule | null) {
+function storageWith(stored: Stored | null) {
   const storage = {
     stored,
     read: async () => storage.stored,
-    write: async (schedule: StoredSchedule) => {
+    write: async (schedule: Stored) => {
       storage.stored = schedule;
     },
   };
-  return storage satisfies ScheduleStorage;
+  return storage satisfies Storage;
 }
 
 /** Answers conditional requests, so the tests need not inspect headers. */
-function serverWith({ etag, body }: StoredSchedule, status = 200) {
+function serverWith({ etag, body }: Stored, status = 200) {
   const respond: typeof fetch = async (input, init) => {
     const { headers } = new Request(input, init);
     if (etag !== null && headers.get("If-None-Match") === etag) {
@@ -44,27 +40,29 @@ test.each([
 ])("stores %s schedule for offline use", async (_, stored) => {
   const storage = storageWith(stored);
 
-  const update = await refreshSchedule(
+  const update = await download(
     url,
     stored?.etag ?? null,
     storage,
+    parseSchedule,
     serverWith(version("new")),
   );
 
   expect(update?.etag).toBe(version("new").etag);
-  expect(update?.schedule.title).toBe("new");
+  expect(update?.content.title).toBe("new");
   expect(storage.stored).toEqual(version("new"));
-  expect(await loadStoredSchedule(storage)).toEqual(update);
+  expect(await loadStored(storage, parseSchedule)).toEqual(update);
 });
 
 test("returns null when the schedule did not change", async () => {
   const storage = storageWith(version("old"));
 
   expect(
-    await refreshSchedule(
+    await download(
       url,
       version("old").etag,
       storage,
+      parseSchedule,
       serverWith(version("old")),
     ),
   ).toBeNull();
@@ -85,25 +83,25 @@ test.each([
   const storage = storageWith(version("old"));
 
   await expect(
-    refreshSchedule(url, version("old").etag, storage, fetch),
+    download(url, version("old").etag, storage, parseSchedule, fetch),
   ).rejects.toThrow();
-  expect((await loadStoredSchedule(storage))?.schedule.title).toBe("old");
+  expect((await loadStored(storage, parseSchedule))?.content.title).toBe("old");
 });
 
 test("has no stored schedule before the first download", async () => {
-  expect(await loadStoredSchedule(storageWith(null))).toBeNull();
+  expect(await loadStored(storageWith(null), parseSchedule)).toBeNull();
 });
 
 test.each(["{", "{}"])(
   "loads nothing when the stored version is unreadable: %s",
   async (body) => {
     expect(
-      await loadStoredSchedule(storageWith({ etag: null, body })),
+      await loadStored(storageWith({ etag: null, body }), parseSchedule),
     ).toBeNull();
   },
 );
 
-const brokenStorage: ScheduleStorage = {
+const brokenStorage: Storage = {
   read: async () => {
     throw new Error("broken disk");
   },
@@ -113,15 +111,16 @@ const brokenStorage: ScheduleStorage = {
 };
 
 test("works without a usable storage", async () => {
-  expect(await loadStoredSchedule(brokenStorage)).toBeNull();
+  expect(await loadStored(brokenStorage, parseSchedule)).toBeNull();
 
-  const update = await refreshSchedule(
+  const update = await download(
     url,
     null,
     brokenStorage,
+    parseSchedule,
     serverWith(version("new")),
   );
-  expect(update?.schedule.title).toBe("new");
+  expect(update?.content.title).toBe("new");
 });
 
 test("gives up on a server that never answers", async () => {
@@ -134,7 +133,7 @@ test("gives up on a server that never answers", async () => {
       init?.signal?.addEventListener("abort", () => reject(new Error("abort")));
     });
 
-  const refresh = refreshSchedule(url, null, storageWith(null), silent);
+  const refresh = download(url, null, storageWith(null), parseSchedule, silent);
   const outcome = expect(refresh).rejects.toThrow();
   await vi.advanceTimersByTimeAsync(5 * 60_000);
   await outcome;
