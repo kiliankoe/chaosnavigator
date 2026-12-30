@@ -1,4 +1,5 @@
 {
+  "c3navUrl": "https://40c3.c3nav.de",
   "engelsystemUrl": "https://engel.events.ccc.de",
   "scheduleUrl": "https://fahrplan.events.ccc.de/congress/2026/schedules/schedule.v2.json",
   "profilesUrl": "https://api.events.ccc.de/congress/2026/schedule.json"

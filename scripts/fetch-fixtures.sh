@@ -66,6 +66,7 @@ mkdir -p "$out/media/events"
 mv "$staging"/*.json "$out/media/events/"
 
 nav openapi.json openapi.json
+nav updates.json updates/fetch/
 nav settings.json map/settings/
 nav bounds.json map/bounds/
 nav projection.json map/projection/

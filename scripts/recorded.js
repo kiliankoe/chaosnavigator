@@ -6,10 +6,17 @@ const config = require("../src/config/config.json");
 const fixtures = path.join(__dirname, "../fixtures/40c3");
 const addressOf = (url) => url.replace("https://", "");
 const engelsystem = addressOf(config.engelsystemUrl);
+const c3nav = `${addressOf(config.c3navUrl)}/api/v2`;
 
 const FILES = {
   [addressOf(config.scheduleUrl)]: "schedule/schedule.v2.json",
   [addressOf(config.profilesUrl)]: "schedule/schedule.json",
+  // Without the tiles, since c3nav keeps the maps of past events online.
+  [`${c3nav}/updates/fetch/`]: "c3nav/updates.json",
+  [`${c3nav}/map/settings/`]: "c3nav/settings.json",
+  [`${c3nav}/map/bounds/`]: "c3nav/bounds.json",
+  [`${c3nav}/mapdata/levels/`]: "c3nav/levels.json",
+  [`${c3nav}/map/locations/`]: "c3nav/locations.json",
   [`${engelsystem}/shifts-json-export`]: "private/shifts.json",
   [`${engelsystem}/atom`]: "private/news.atom",
 };
