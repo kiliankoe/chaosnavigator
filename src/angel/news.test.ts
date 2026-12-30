@@ -79,8 +79,8 @@ const newsItem: fc.Arbitrary<News> = fc
     url: `https://engel.example.org/news/${number}`,
   }));
 
-test("reads any news as they were written, most recently updated first", () => {
-  fc.assert(
+test("reads any news as they were written, most recently updated first", async () => {
+  await fc.assert(
     fc.property(
       fc.uniqueArray(newsItem, { selector: ({ updated }) => updated }),
       (news) => {
