@@ -1,4 +1,5 @@
 import type { Room } from "@/schedule/schedule";
+import { searchNames } from "@/schedule/search";
 import type { Place } from "./map";
 
 /** The slug in a link to a place on c3nav, e.g. "xhain". */
@@ -37,3 +38,13 @@ export function placeOf(
     null
   );
 }
+
+const GUIDS = /\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi;
+
+/** Prepares a search by title and by the other names that c3nav knows. */
+export const createPlaceSearch = (places: Place[]) =>
+  searchNames(
+    places,
+    // Short queries would match the digits of the GUIDs.
+    ({ title, keywords }) => `${title}\n${keywords.replace(GUIDS, "")}`,
+  );

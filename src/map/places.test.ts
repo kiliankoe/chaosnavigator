@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { sampleRoom } from "@/schedule/sample";
 import type { Place } from "./map";
-import { placeOf, slugOf } from "./places";
+import { createPlaceSearch, placeOf, slugOf } from "./places";
 
 const C3NAV = "https://40c3.c3nav.de";
 
@@ -80,4 +80,15 @@ test.each([
   );
 
   expect(slug).toBe(matches ? "there" : null);
+});
+
+test("searches other names of places, but not their GUIDs", () => {
+  const hall = place("hall", { title: "Hall A1", keywords: "Halle" });
+  const assembly = place("assembly", {
+    keywords: "Zelt 1f2ddfa1-7e8c-5af7-b018-ccdac5b7f5c2",
+  });
+  const search = createPlaceSearch([assembly, hall]);
+
+  expect(search("a1")).toEqual([hall]);
+  expect(search("zelt")).toEqual([assembly]);
 });

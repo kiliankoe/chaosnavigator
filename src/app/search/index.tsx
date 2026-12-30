@@ -1,6 +1,12 @@
 import { useTheme } from "expo-router";
 import { type ReactElement, useMemo, useState } from "react";
-import { Pressable, SectionList, StyleSheet, Text } from "react-native";
+import {
+  Platform,
+  Pressable,
+  SectionList,
+  StyleSheet,
+  Text,
+} from "react-native";
 import type { News } from "@/angel/news";
 import { NewsRow } from "@/angel/news-row";
 import { ShiftRow } from "@/angel/shift-row";
@@ -9,9 +15,14 @@ import { useAngel } from "@/angel/use-angel";
 import { RoomRow } from "@/calendar/room-row";
 import { useNow } from "@/clock";
 import { BesideTabBar } from "@/components/beside-tab-bar";
+import { FilterPills } from "@/components/filter-pills";
 import { ScheduleLoading } from "@/components/schedule-loading";
 import { SearchBar } from "@/components/search-bar";
 import { SectionTitle } from "@/components/section-title";
+import type { Place } from "@/map/map";
+import { PlaceRow } from "@/map/place-row";
+import { createPlaceSearch } from "@/map/places";
+import { usePlaces } from "@/map/use-map";
 import { PersonRow } from "@/people/person-row";
 import type { Schedule } from "@/schedule/schedule";
 import { createSearch, searchNames } from "@/schedule/search";
@@ -25,15 +36,19 @@ export default function SearchScreen() {
   const { schedule } = useSchedule();
   const { connected, shifts, news } = useAngel();
   const [query, setQuery] = useState("");
+  // The tab exists since the start, which is too early to ask c3nav.
+  const places = usePlaces(query.trim() !== "");
 
   return (
     <>
       <SearchBar
-        placeholder={
-          connected
-            ? "Sessions, shifts, news, people, rooms"
-            : "Sessions, people, rooms"
-        }
+        placeholder={[
+          "Sessions",
+          ...(connected ? ["shifts"] : []),
+          "people",
+          // Other platforms have no map yet.
+          Platform.OS === "ios" ? "places" : "rooms",
+        ].join(", ")}
         onChangeText={setQuery}
       />
       {schedule ? (
@@ -42,6 +57,7 @@ export default function SearchScreen() {
             schedule={schedule}
             shifts={shifts ?? []}
             news={news}
+            places={places}
             query={query}
           />
         </BesideTabBar>
@@ -58,11 +74,13 @@ function Results({
   schedule,
   shifts,
   news,
+  places,
   query,
 }: {
   schedule: Schedule;
   shifts: Shift[];
   news: News[] | null;
+  places: Place[] | null;
   query: string;
 }) {
   const { colors } = useTheme();
@@ -84,26 +102,21 @@ function Results({
     [news],
   );
   const foundNews = query.trim() ? searchNews(query) : [];
-  const [expanded, setExpanded] = useState<{
-    query: string;
-    titles: string[];
-  }>({ query, titles: [] });
-  const titles = expanded.query === query ? expanded.titles : [];
+  const searchPlaces = useMemo(() => createPlaceSearch(places ?? []), [places]);
+  const foundPlaces = query.trim() ? searchPlaces(query) : [];
+  // The title of the only section to show. A new search starts with all.
+  const [kind, setKind] = useState<string | null>(null);
+  if (kind && !query.trim()) setKind(null);
 
   const shorten = (title: string, rows: Row[]): Row[] =>
-    rows.length <= SHORT_LIST + 1 || titles.includes(title)
+    rows.length <= SHORT_LIST + 1 || title === kind
       ? rows
       : [
           ...rows.slice(0, SHORT_LIST),
           {
             key: `all-${title}`,
             element: (
-              <ShowAll
-                count={rows.length}
-                onPress={() =>
-                  setExpanded({ query, titles: [...titles, title] })
-                }
-              />
+              <ShowAll count={rows.length} onPress={() => setKind(title)} />
             ),
           },
         ];
@@ -116,6 +129,16 @@ function Results({
         rooms.map(({ id, name }) => ({
           key: id,
           element: <RoomRow id={id} name={name} />,
+        })),
+      ),
+    },
+    {
+      title: "Places",
+      data: shorten(
+        "Places",
+        foundPlaces.map((place) => ({
+          key: String(place.id),
+          element: <PlaceRow place={place} />,
         })),
       ),
     },
@@ -173,11 +196,24 @@ function Results({
   ]
     // Otherwise a section that appears would rebuild the rows of all others.
     .map((section) => ({ ...section, key: section.title }))
-    .filter(({ data }) => data.length > 0);
+    .filter(({ title, data }) => data.length > 0 || title === kind);
 
   return (
     <SectionList
-      sections={sections}
+      sections={
+        kind
+          ? sections.filter(({ title, data }) => title === kind && data[0])
+          : sections
+      }
+      ListHeaderComponent={
+        kind || sections.length > 1 ? (
+          <FilterPills
+            options={sections.map(({ title }) => title)}
+            selected={kind}
+            onSelect={setKind}
+          />
+        ) : undefined
+      }
       renderItem={({ item }) => item.element}
       renderSectionHeader={({ section }) => (
         <SectionTitle title={section.title} />
