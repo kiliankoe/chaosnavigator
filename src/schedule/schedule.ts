@@ -12,7 +12,15 @@ export type Day = {
 
 export type RoomType = "LECTURE_HALL" | "STAGE" | "WORKSHOP" | "OTHER";
 
-export type Room = { id: string; name: string; type: RoomType };
+export type Room = {
+  id: string;
+  name: string;
+  type: RoomType;
+  /** The room on c3nav. */
+  mapUrl: string | null;
+  /** Of the assembly that the room belongs to. */
+  assemblyId: string | null;
+};
 
 export type Link = { title: string; url: string };
 
@@ -70,24 +78,45 @@ const daySchema = z
     }),
   );
 
-const roomSchema = z
-  .object({
-    guid: z.string(),
-    name: z.string(),
-    type: z.enum(["LECTURE_HALL", "STAGE", "WORKSHOP", "OTHER"]).catch("OTHER"),
-  })
-  .transform(({ guid, name, type }): Room => ({ id: guid, name, type }));
-
-const trackSchema = z.object({
-  slug: z.string(),
-  name: z.string(),
-  colors: z.object({ light: z.string() }),
-});
+function isOnC3nav(url: string): boolean {
+  try {
+    return /(^|\.)c3nav\.de$/.test(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
 
 const linkSchema = z.object({
   type: z.string().nullish(),
   title: z.string().nullish(),
   url: z.string(),
+});
+
+const roomSchema = z
+  .object({
+    guid: z.string(),
+    name: z.string(),
+    type: z.enum(["LECTURE_HALL", "STAGE", "WORKSHOP", "OTHER"]).catch("OTHER"),
+    links: listOf(linkSchema).nullish().catch(null),
+    parent: z
+      .object({ type: z.literal("Assembly"), guid: z.string() })
+      .nullish()
+      .catch(null),
+  })
+  .transform(
+    ({ guid, name, type, links, parent }): Room => ({
+      id: guid,
+      name,
+      type,
+      mapUrl: links?.find(({ url }) => isOnC3nav(url))?.url ?? null,
+      assemblyId: parent?.guid ?? null,
+    }),
+  );
+
+const trackSchema = z.object({
+  slug: z.string(),
+  name: z.string(),
+  colors: z.object({ light: z.string() }),
 });
 
 // Longer sessions have a mistyped date. The calendar would draw every hour.

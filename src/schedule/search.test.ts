@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import { sampleSchedule, sampleSession } from "./sample";
-import type { Room, Session } from "./schedule";
+import { sampleRoom, sampleSchedule, sampleSession } from "./sample";
+import type { Session } from "./schedule";
 import { createSearch } from "./search";
 
 function searchIds(sessions: Partial<Session>[], query: string) {
@@ -73,8 +73,8 @@ test("lists full title matches first, each group by start", () => {
 
 test("finds rooms in use by name, prefix matches first, else in schedule order", () => {
   const names = ["Kleiner Saal 1", "1. Saal", "SÄAL 10", "Saal 1", "Saal 2"];
-  const rooms = [...names, "Saal 1 unused"].map(
-    (name): Room => ({ id: name, name, type: "OTHER" }),
+  const rooms = [...names, "Saal 1 unused"].map((name) =>
+    sampleRoom({ id: name, name }),
   );
   const sessions = names.map((name) =>
     sampleSession({ id: name, roomId: name }),
@@ -117,7 +117,7 @@ test("finds each person once by name, prefix matches first, else by name", () =>
 test("finds nothing for a blank query", () => {
   const search = createSearch(
     sampleSchedule({
-      rooms: [{ id: "r1", name: "Saal 1", type: "OTHER" }],
+      rooms: [sampleRoom({ id: "r1", name: "Saal 1" })],
       sessions: [
         sampleSession({ roomId: "r1", people: [{ id: "p1", name: "Ada" }] }),
       ],

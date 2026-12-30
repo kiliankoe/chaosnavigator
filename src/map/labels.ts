@@ -1,9 +1,33 @@
 import type { Label } from "./map";
 
-export const MAX_LINES = 2;
+/** Relative to the font size. */
+export const LINE_HEIGHT = 1.2;
 
-const LINE_HEIGHT = 1.25;
-const MAX_LINE_WIDTH = 8.5;
+const LINE_LENGTH = 12;
+
+/** Breaks a label like c3nav's website, which prefers narrow ones. */
+export function linesOf(text: string): string[] {
+  const parts = text
+    .split(/\s+/)
+    .flatMap(
+      (word) =>
+        `${word} `.match(
+          word.length > LINE_LENGTH
+            ? /[^.,\-:;!?/&]*[.,\-:;!?/&\s]\s?/g
+            : /.+/g,
+        ) ?? [],
+    );
+  const lines: string[] = [];
+  for (const part of parts) {
+    const line = lines.at(-1);
+    if (line !== undefined && line.length + part.length < LINE_LENGTH) {
+      lines[lines.length - 1] = line + part;
+    } else {
+      lines.push(part);
+    }
+  }
+  return lines.map((line) => line.trim()).filter(Boolean);
+}
 
 /** Relative to the font size. Measuring hundreds of labels would take long. */
 function widthOf(text: string): number {
@@ -16,13 +40,12 @@ export function sizeOf(
   { text, fontSize }: Label,
   fontScale: number,
 ): { width: number; height: number } {
-  const width = Math.min(
-    widthOf(text),
-    Math.max(MAX_LINE_WIDTH, ...text.split(/\s+/).map(widthOf)),
-  );
-  const lines = Math.min(MAX_LINES, Math.ceil(widthOf(text) / width));
+  const lines = linesOf(text);
   const size = fontSize * fontScale;
-  return { width: width * size, height: lines * LINE_HEIGHT * size };
+  return {
+    width: Math.max(0, ...lines.map(widthOf)) * size,
+    height: lines.length * LINE_HEIGHT * size,
+  };
 }
 
 /**
@@ -42,7 +65,8 @@ export function chooseLabels(
     .sort(
       (a, b) =>
         Number(a.maxZoom <= zoom) - Number(b.maxZoom <= zoom) ||
-        a.minZoom - b.minZoom,
+        a.minZoom - b.minZoom ||
+        b.fontSize - a.fontSize,
     )
     .filter((label) => {
       const box = {

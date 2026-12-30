@@ -1,4 +1,4 @@
-import type { Schedule, Session } from "./schedule";
+import type { Room, Schedule, Session } from "./schedule";
 
 /** An event as the server sends it, held in the room "access". */
 export function sampleEvent(overrides: Record<string, unknown> = {}) {
@@ -81,6 +81,18 @@ export function sampleSession(overrides: Partial<Session> = {}): Session {
     track: null,
     url: null,
     links: [],
+    ...overrides,
+  };
+}
+
+/** A parsed room that nothing links to the map. */
+export function sampleRoom(overrides: Partial<Room> = {}): Room {
+  return {
+    id: "room",
+    name: "Room",
+    type: "OTHER",
+    mapUrl: null,
+    assemblyId: null,
     ...overrides,
   };
 }

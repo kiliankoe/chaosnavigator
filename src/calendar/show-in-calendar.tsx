@@ -1,5 +1,5 @@
-import { useNavigation, useRouter, useTheme } from "expo-router";
-import { Pressable, StyleSheet, Text } from "react-native";
+import { useNavigation, useRouter } from "expo-router";
+import { ActionButton } from "@/components/action-button";
 
 // Expo Router does not export the type of its stack navigation.
 type StackNavigation = { popToTop(): void };
@@ -14,11 +14,11 @@ export function ShowInCalendar({
 } & ({ session: string } | { shift: string })) {
   const router = useRouter();
   const navigation = useNavigation<StackNavigation>();
-  const { colors } = useTheme();
 
   return (
-    <Pressable
-      accessibilityRole="button"
+    <ActionButton
+      title="Show in calendar"
+      symbol="sf:calendar"
       onPress={() => {
         router.dismissTo({ pathname: "/calendar", params: target });
         // The search then opens with its results, not with these details.
@@ -28,21 +28,6 @@ export function ShowInCalendar({
           requestAnimationFrame(() => navigation.popToTop());
         }
       }}
-      style={({ pressed }) => [styles.button, { opacity: pressed ? 0.5 : 1 }]}
-    >
-      <Text style={[styles.title, { color: colors.primary }]}>
-        Show in calendar
-      </Text>
-    </Pressable>
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  button: {
-    alignSelf: "flex-start",
-    justifyContent: "center",
-    minHeight: 44,
-    marginVertical: -8,
-  },
-  title: { fontSize: 17 },
-});

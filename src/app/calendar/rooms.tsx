@@ -23,7 +23,7 @@ export default function RoomsScreen() {
   const [query, setQuery] = useState("");
   if (!schedule) return null;
 
-  const columns: Room[] = [
+  const columns: Pick<Room, "id" | "name" | "type">[] = [
     ...roomColumns(schedule).map(({ room }) => room),
     { id: ELSEWHERE, name: "Elsewhere", type: "OTHER" },
   ];

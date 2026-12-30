@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { expect, test } from "vitest";
-import { sampleSchedule, sampleSession } from "@/schedule/sample";
+import { sampleRoom, sampleSchedule, sampleSession } from "@/schedule/sample";
 import type { Room, RoomType } from "@/schedule/schedule";
 import {
   columnOf,
@@ -87,7 +87,7 @@ test("places overlapping entries side by side in the fewest lanes", async () => 
 });
 
 function room(id: string, type: RoomType): Room {
-  return { id, name: id, type };
+  return sampleRoom({ id, name: id, type });
 }
 
 test("orders the columns of used rooms by type, then as in the schedule", () => {

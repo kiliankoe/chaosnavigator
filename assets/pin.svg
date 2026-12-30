@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="30" height="44" viewBox="0 0 30 44">
+  <title>Pin</title>
+  <path d="M15 43C12 34 1 25 1 15a14 14 0 0 1 28 0C29 25 18 34 15 43Z" fill="#ff3b30" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="15" cy="15" r="5" fill="#fff"/>
+</svg>

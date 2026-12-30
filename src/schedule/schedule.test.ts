@@ -90,6 +90,42 @@ test("reads a session without a room and optional fields", () => {
   ]);
 });
 
+test("reads where rooms are on the map and whose they are", () => {
+  const room = { type: "OTHER", name: "Room", slug: "room" };
+  const link = (url: string) => ({ type: "RELATED", title: "Map", url });
+
+  const { rooms } = parseSchedule(
+    sampleDocument([], {
+      rooms: [
+        {
+          ...room,
+          guid: "linked",
+          links: [
+            link("no address"),
+            link("https://notc3nav.de/l/a"),
+            link("https://example.org/?map=40c3.c3nav.de"),
+            link("https://40c3.c3nav.de/l/b"),
+            link("https://c3nav.de/l/c"),
+          ],
+          parent: { type: "Assembly", guid: "assembly", name: "Village" },
+        },
+        { ...room, guid: "bare domain", links: [link("https://c3nav.de/l/c")] },
+        { ...room, guid: "nulls", links: null, parent: null },
+      ],
+    }),
+  );
+
+  expect(rooms).toMatchObject([
+    {
+      id: "linked",
+      mapUrl: "https://40c3.c3nav.de/l/b",
+      assemblyId: "assembly",
+    },
+    { id: "bare domain", mapUrl: "https://c3nav.de/l/c", assemblyId: null },
+    { id: "nulls", mapUrl: null, assemblyId: null },
+  ]);
+});
+
 test("leaves out broken parts and keeps the rest", () => {
   const { rooms, sessions } = parseSchedule(
     sampleDocument(

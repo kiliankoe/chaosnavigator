@@ -1,11 +1,16 @@
 import { useLocalSearchParams, useTheme } from "expo-router";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { ShowInCalendar } from "@/calendar/show-in-calendar";
+import { ActionButton } from "@/components/action-button";
 import { BesideTabBar } from "@/components/beside-tab-bar";
 import { Markdown } from "@/components/markdown";
 import { openLink } from "@/components/open-link";
 import type { Tab } from "@/components/tab";
+import config from "@/config/config.json";
 import { FavoriteButton } from "@/favorites/favorite-button";
+import { placeOf, slugOf } from "@/map/places";
+import { showOnMap } from "@/map/show-on-map";
+import { usePlaces } from "@/map/use-map";
 import { PersonPill } from "@/people/person-pill";
 import { formatPeriod } from "@/schedule/format";
 import type { Session } from "@/schedule/schedule";
@@ -15,6 +20,7 @@ import { useSchedule } from "@/schedule/use-schedule";
 export function SessionDetails({ tab }: { tab: Tab }) {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { schedule } = useSchedule();
+  const places = usePlaces();
   const { colors } = useTheme();
 
   const session = schedule?.sessions.find((candidate) => candidate.id === id);
@@ -28,6 +34,12 @@ export function SessionDetails({ tab }: { tab: Tab }) {
     );
   }
 
+  const room = schedule.rooms.find(({ id }) => id === session.roomId);
+  const slug = room && placeOf(room, places ?? [], config.c3navUrl);
+  // The map in the app already leads there.
+  const links = session.links.filter(
+    ({ url }) => !slug || slugOf(url, config.c3navUrl) !== slug,
+  );
   const text = { color: colors.text };
   const texts = [session.abstract, localizedDescription(session)].filter(
     (markdown) => typeof markdown === "string",
@@ -68,14 +80,23 @@ export function SessionDetails({ tab }: { tab: Tab }) {
         </View>
 
         {session.people.length > 0 ? (
-          <View style={styles.people}>
+          <View style={styles.row}>
             {session.people.map((person) => (
               <PersonPill key={person.id} person={person} tab={tab} />
             ))}
           </View>
         ) : null}
 
-        <ShowInCalendar tab={tab} session={session.id} />
+        <View style={styles.row}>
+          <ShowInCalendar tab={tab} session={session.id} />
+          {slug ? (
+            <ActionButton
+              title="Show on map"
+              symbol="sf:map"
+              onPress={() => showOnMap(slug)}
+            />
+          ) : null}
+        </View>
 
         {texts.map((markdown) => (
           <Markdown key={markdown} base={session.url}>
@@ -83,7 +104,7 @@ export function SessionDetails({ tab }: { tab: Tab }) {
           </Markdown>
         ))}
 
-        {session.links.map(({ title, url }) => (
+        {links.map(({ title, url }) => (
           <Text
             key={`${title}-${url}`}
             accessibilityRole="link"
@@ -119,7 +140,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 28, fontWeight: "700" },
   subtitle: { fontSize: 20, opacity: 0.6 },
   facts: { gap: 4 },
-  people: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   fact: { fontSize: 15, opacity: 0.7 },
   link: { fontSize: 17 },
 });

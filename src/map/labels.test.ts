@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { expect, test } from "vitest";
-import { chooseLabels, sizeOf } from "./labels";
+import { chooseLabels, linesOf, sizeOf } from "./labels";
 import type { Label } from "./map";
 
 const saal: Label = {
@@ -13,6 +13,46 @@ const saal: Label = {
   maxZoom: 5,
 };
 
+test("breaks a label into the lines of the website", async () => {
+  const examples = [
+    ["Chaos", "Computer", "Club", "Chemnitz"],
+    // With their trailing spaces, these are 11 and 12 characters.
+    ["Saal Adams"],
+    ["Saal", "Clarke"],
+    // Only words of more than 12 characters break within.
+    ["Info-Counter"],
+  ];
+  for (const lines of examples) {
+    expect(linesOf(lines.join(" "))).toEqual(lines);
+  }
+  expect(linesOf("Kaffee/Tee/Bar am Eck")).toEqual([
+    "Kaffee/Tee/",
+    "Bar am Eck",
+  ]);
+
+  await fc.assert(
+    fc.property(
+      fc.string({
+        unit: fc.constantFrom(..."abcdef .,-:;!?/&"),
+        maxLength: 60,
+      }),
+      (text) => {
+        const lines = linesOf(text);
+
+        expect(lines.join("").replaceAll(" ", "")).toBe(
+          text.replaceAll(" ", ""),
+        );
+        for (const line of lines) {
+          expect(line).toBe(line.trim());
+          expect(line).not.toBe("");
+          // Only what cannot be broken may be longer.
+          if (line.length > 12) expect(line).toMatch(/^[a-f]+[^a-f ]?$/);
+        }
+      },
+    ),
+  );
+});
+
 test("makes room for longer and larger text", () => {
   const size = sizeOf(saal, 1);
   const enlarged = sizeOf(saal, 2);
@@ -23,6 +63,11 @@ test("makes room for longer and larger text", () => {
   expect(sizeOf({ ...saal, text: "Saal Zuse" }, 1).width).toBeGreaterThan(
     size.width,
   );
+
+  // Two words fit on a line.
+  const broken = sizeOf({ ...saal, text: Array(12).fill("Saal").join(" ") }, 1);
+  expect(broken.height).toBeGreaterThanOrEqual(6 * 16);
+  expect(broken.width).toBe(sizeOf({ ...saal, text: "Saal Saal" }, 1).width);
 });
 
 // Whole numbers, so that a zoom often meets a limit exactly.
@@ -67,7 +112,10 @@ test("hides a label only below its zoom or in favor of one that matters as much"
         };
         const mattersAsMuch = (a: Label, b: Label) => {
           const [givesWayA, givesWayB] = [a.maxZoom <= zoom, b.maxZoom <= zoom];
-          return givesWayA === givesWayB ? a.minZoom <= b.minZoom : givesWayB;
+          if (givesWayA !== givesWayB) return givesWayB;
+          return a.minZoom === b.minZoom
+            ? a.fontSize >= b.fontSize
+            : a.minZoom < b.minZoom;
         };
         // Labels that merely touch may go either way.
         const rounding = 1e-6;
@@ -89,5 +137,7 @@ test("hides a label only below its zoom or in favor of one that matters as much"
         }
       },
     ),
+    // Few of the arrangements tell the order of the font sizes.
+    { numRuns: 500 },
   );
 });

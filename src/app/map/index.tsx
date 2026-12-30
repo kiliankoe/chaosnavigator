@@ -1,12 +1,20 @@
-import SegmentedControl from "@react-native-segmented-control/segmented-control";
-import { useIsFocused } from "expo-router";
-import { useState } from "react";
-import { Platform, StyleSheet } from "react-native";
+import { useGlobalSearchParams, useNavigation, useSegments } from "expo-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Platform, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-screens/experimental";
 import { Loading } from "@/components/loading";
 import { Placeholder } from "@/components/placeholder";
+import { useOnReturn } from "@/components/use-on-return";
+import { GRID_BAR } from "@/map/layout";
+import { LevelPicker } from "@/map/level-picker";
+import type { Place } from "@/map/map";
 import { MapView } from "@/map/map-view";
+import { select, slugAt } from "@/map/selection";
+import { showOnMap } from "@/map/show-on-map";
 import { useMap } from "@/map/use-map";
+
+type Params = { place?: string };
+type StackNavigation = { getState(): { index: number }; popToTop(): void };
 
 export default function MapScreen() {
   return Platform.OS === "ios" ? (
@@ -17,9 +25,42 @@ export default function MapScreen() {
 }
 
 function IndoorMap() {
-  const isVisible = useIsFocused();
-  const { map, failed, retry } = useMap(isVisible);
-  const [chosen, setChosen] = useState<number>();
+  // The sheet with a place takes the focus, but the map stays visible.
+  const segments: string[] = useSegments();
+  const isVisible = segments[0] === "map";
+  const params = useGlobalSearchParams<Params>();
+  // The tab keeps the parameters after the sheet was closed.
+  const { place: slug }: Params =
+    isVisible && segments[1] === "[place]" ? params : {};
+  const { map, places, failed, refresh, retry } = useMap();
+  const [level, setLevel] = useState<number>();
+  const [shownSlug, setShownSlug] = useState<string>();
+
+  useEffect(() => {
+    if (isVisible) refresh();
+  }, [isVisible, refresh]);
+  useOnReturn(
+    useCallback(() => {
+      if (isVisible) refresh();
+    }, [isVisible, refresh]),
+  );
+
+  // The sheet would stay above the other tabs.
+  const navigation = useNavigation<StackNavigation>();
+  useEffect(() => {
+    if (!isVisible && navigation.getState().index > 0) navigation.popToTop();
+  }, [isVisible, navigation]);
+
+  const levels = map?.levels ?? [];
+  const selection = useMemo(
+    () => (map && slug ? select(slug, places ?? [], map.levels) : null),
+    [map, slug, places],
+  );
+  // Another tab has no place, but the map should look the same on return.
+  if (isVisible && selection?.slug !== shownSlug) {
+    setShownSlug(selection?.slug);
+    if (selection) setLevel(selection.position.level);
+  }
 
   if (!map) {
     return (
@@ -31,38 +72,47 @@ function IndoorMap() {
     );
   }
 
-  const { settings, bounds, levels, labels, version } = map;
-  const isLevel = (id?: number) => levels.some((level) => level.id === id);
-  const level = [chosen, settings.initialLevel].find(isLevel) ?? levels[0]?.id;
-  if (level === undefined) return <Placeholder text="There is no map." />;
+  const { settings, bounds, version } = map;
+  const shownLevel =
+    levels.find(({ id }) => id === level) ??
+    levels.find(({ id }) => id === settings.initialLevel) ??
+    levels[0];
+  if (!shownLevel) return <Placeholder text="There is no map." />;
 
   // The safe area covers the status bar and the tab bar, both at the side on
   // iPhone Duo.
   return (
     <SafeAreaView edges={{ top: true, left: true }} style={styles.screen}>
-      <SafeAreaView edges={{ right: true }} style={styles.levels}>
-        <SegmentedControl
-          values={levels.map(({ title }) => title)}
-          selectedIndex={levels.findIndex(({ id }) => id === level)}
-          onChange={({ nativeEvent }) =>
-            setChosen(levels[nativeEvent.selectedSegmentIndex]?.id)
-          }
-        />
-      </SafeAreaView>
       <MapView
         tileServer={settings.tileServer}
         version={version}
         bounds={bounds}
         initialBounds={settings.initialBounds}
-        level={level}
-        labels={labels}
+        grid={settings.grid}
+        level={shownLevel}
+        places={places ?? NO_PLACES}
+        selection={selection}
         isVisible={isVisible}
+        onPress={(point) =>
+          showOnMap(slugAt({ level: shownLevel.id, point }, levels))
+        }
+        onPressPlace={showOnMap}
       />
+      <View style={styles.controls}>
+        <LevelPicker
+          levels={levels}
+          selected={shownLevel.id}
+          onSelect={setLevel}
+        />
+      </View>
     </SafeAreaView>
   );
 }
 
+const NO_PLACES: Place[] = [];
+
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  levels: { flex: 0, marginHorizontal: 16, marginVertical: 8 },
+  // Inside of the grid's names.
+  controls: { position: "absolute", top: GRID_BAR + 4, left: GRID_BAR + 4 },
 });
