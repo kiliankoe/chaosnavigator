@@ -8,6 +8,7 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "de.kilko.congressnavigator",
+      "icon": "./assets/app.icon",
       "supportsTablet": true
     },
     "android": {
