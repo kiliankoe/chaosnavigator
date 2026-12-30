@@ -1,7 +1,13 @@
 import SegmentedControl from "@react-native-segmented-control/segmented-control";
-import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import { Image } from "expo-image";
+import {
+  useLocalSearchParams,
+  useNavigation,
+  useRouter,
+  useTheme,
+} from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { AppState, StyleSheet } from "react-native";
+import { AppState, Pressable, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-screens/experimental";
 import {
   CalendarGrid,
@@ -44,6 +50,7 @@ function Calendar({ schedule }: { schedule: Schedule }) {
   );
 
   const router = useRouter();
+  const { colors } = useTheme();
   const target = useLocalSearchParams<{ column?: string; session?: string }>();
   useEffect(() => {
     if (!target.column && !target.session) return;
@@ -75,6 +82,7 @@ function Calendar({ schedule }: { schedule: Schedule }) {
     <SafeAreaView edges={{ top: true, left: true }} style={styles.calendar}>
       <SafeAreaView edges={{ right: true }} style={styles.days}>
         <SegmentedControl
+          style={styles.dayPicker}
           values={schedule.days.map(formatDay)}
           selectedIndex={schedule.days.indexOf(day)}
           onChange={(event) => {
@@ -86,6 +94,19 @@ function Calendar({ schedule }: { schedule: Schedule }) {
             );
           }}
         />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Favorites"
+          hitSlop={10}
+          onPress={() => router.push("/calendar/favorites")}
+          style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}
+        >
+          <Image
+            source="sf:star"
+            tintColor={String(colors.primary)}
+            style={styles.star}
+          />
+        </Pressable>
       </SafeAreaView>
       <CalendarGrid
         ref={grid}
@@ -100,5 +121,14 @@ function Calendar({ schedule }: { schedule: Schedule }) {
 
 const styles = StyleSheet.create({
   calendar: { flex: 1 },
-  days: { flex: 0, marginHorizontal: 16, marginVertical: 8 },
+  days: {
+    flex: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginHorizontal: 16,
+    marginVertical: 8,
+  },
+  dayPicker: { flex: 1 },
+  star: { width: 24, height: 24 },
 });

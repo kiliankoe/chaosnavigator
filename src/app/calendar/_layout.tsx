@@ -9,6 +9,7 @@ export default function CalendarLayout() {
         options={{ title: "Fahrplan", headerShown: false }}
       />
       <Stack.Screen name="[id]" options={{ title: "" }} />
+      <Stack.Screen name="favorites" options={{ title: "Favorites" }} />
       <Stack.Screen name="hour" options={{ title: "" }} />
       <Stack.Screen name="person/[id]" options={{ title: "" }} />
       <Stack.Screen
