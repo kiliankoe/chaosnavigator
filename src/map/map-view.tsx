@@ -21,6 +21,8 @@ import { GridLines, GridNames } from "./grid-view";
 import { chooseLabels, LINE_HEIGHT, linesOf, sizeOf } from "./labels";
 import { SHEET_HEIGHT } from "./layout";
 import type { Bounds, Grid, Label, Level, Place, Point } from "./map";
+import type { Route } from "./route";
+import { RouteLine } from "./route-line";
 import { findPlace, isOn, type Selection } from "./selection";
 import { openRestrictedTiles } from "./tile-access";
 import { createTileServer } from "./tile-server";
@@ -84,6 +86,9 @@ type Props = {
   places: Place[];
   /** Gets a marker. */
   selection: Selection | null;
+  /** What to move to when it changes. */
+  focus: Selection | null;
+  route: Route | null;
   isVisible: boolean;
   onPress: (point: Point) => void;
   /** Called with the slug of a place whose label was tapped. */
@@ -134,6 +139,8 @@ function ZoomableMap({
   level,
   places,
   selection,
+  focus,
+  route,
   onPress,
   onPressPlace,
   isVisible,
@@ -231,17 +238,17 @@ function ZoomableMap({
     const isSameSize =
       // In the background, iOS also tries other sizes.
       shownWidth === size.width || AppState.currentState !== "active";
-    if (selection?.slug === slug && isSameSize) return;
-    revealed.current = { slug: selection?.slug, width: size.width };
-    if (!selection) return;
+    if (focus?.slug === slug && isSameSize) return;
+    revealed.current = { slug: focus?.slug, width: size.width };
+    if (!focus) return;
     // In points per meter.
     const current = scale.get() * POINTS_PER_METER;
-    const { x, y } = selection.position.point;
+    const { x, y } = focus.position.point;
     // The sheet covers the rest.
     const freeHeight = size.height * (1 - SHEET_HEIGHT);
     let next = Math.max(current, MIN_POINT_SCALE);
-    if (selection.bounds) {
-      const { left, right, top, bottom } = selection.bounds;
+    if (focus.bounds) {
+      const { left, right, top, bottom } = focus.bounds;
       next = Math.min(
         size.width / (right - left + SURROUNDINGS_METERS),
         freeHeight / (top - bottom + SURROUNDINGS_METERS),
@@ -271,7 +278,7 @@ function ZoomableMap({
     hasStarted,
     isVisible,
     canAnimate,
-    selection,
+    focus,
     size,
     bounds,
     zoomTo,
@@ -410,6 +417,13 @@ function ZoomableMap({
         {grid ? (
           <GridLines
             {...{ grid, bounds, scale }}
+            pointsPerMeter={POINTS_PER_METER}
+          />
+        ) : null}
+        {route ? (
+          <RouteLine
+            path={route.path}
+            {...{ level, bounds, scale }}
             pointsPerMeter={POINTS_PER_METER}
           />
         ) : null}

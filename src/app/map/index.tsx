@@ -9,11 +9,13 @@ import { GRID_BAR } from "@/map/layout";
 import { LevelPicker } from "@/map/level-picker";
 import type { Place } from "@/map/map";
 import { MapView } from "@/map/map-view";
+import { endOf, partOf } from "@/map/route";
 import { select, slugAt } from "@/map/selection";
-import { showOnMap } from "@/map/show-on-map";
+import { showOnMap, showRoute } from "@/map/show-on-map";
 import { useMap } from "@/map/use-map";
+import { useRoute } from "@/map/use-route";
 
-type Params = { place?: string };
+type Params = { place?: string; from?: string; step?: string; tap?: string };
 type StackNavigation = { getState(): { index: number }; popToTop(): void };
 
 export default function MapScreen() {
@@ -30,10 +32,16 @@ function IndoorMap() {
   const isVisible = segments[0] === "map";
   const params = useGlobalSearchParams<Params>();
   // The tab keeps the parameters after the sheet was closed.
-  const { place: slug }: Params =
-    isVisible && segments[1] === "[place]" ? params : {};
+  const {
+    place: slug,
+    from,
+    step,
+    tap,
+  }: Params = isVisible && segments[1] === "[place]" ? params : {};
   const { map, places, failed, refresh, retry } = useMap();
   const [level, setLevel] = useState<number>();
+  const answer = useRoute(from, slug, places).content;
+  const route = answer && "path" in answer ? answer : null;
   const [shownSlug, setShownSlug] = useState<string>();
 
   useEffect(() => {
@@ -53,13 +61,25 @@ function IndoorMap() {
 
   const levels = map?.levels ?? [];
   const selection = useMemo(
-    () => (map && slug ? select(slug, places ?? [], map.levels) : null),
-    [map, slug, places],
+    () =>
+      map && slug
+        ? route
+          ? endOf(route, map.levels)
+          : select(slug, places ?? [], map.levels)
+        : null,
+    [map, slug, places, route],
+  );
+  const focus = useMemo(
+    () =>
+      map && route
+        ? partOf(route, `${from}>${slug}@${tap}`, step, map.levels)
+        : selection,
+    [map, route, from, slug, step, tap, selection],
   );
   // Another tab has no place, but the map should look the same on return.
-  if (isVisible && selection?.slug !== shownSlug) {
-    setShownSlug(selection?.slug);
-    if (selection) setLevel(selection.position.level);
+  if (isVisible && focus?.slug !== shownSlug) {
+    setShownSlug(focus?.slug);
+    if (focus) setLevel(focus.position.level);
   }
 
   if (!map) {
@@ -79,6 +99,11 @@ function IndoorMap() {
     levels[0];
   if (!shownLevel) return <Placeholder text="There is no map." />;
 
+  // The sheet is asking for the start of a route.
+  const isAsking = slug !== undefined && from === "";
+  const open = (tapped: string) =>
+    isAsking ? showRoute(slug, tapped) : showOnMap(tapped);
+
   // The safe area covers the status bar and the tab bar, both at the side on
   // iPhone Duo.
   return (
@@ -92,11 +117,13 @@ function IndoorMap() {
         level={shownLevel}
         places={places ?? NO_PLACES}
         selection={selection}
+        focus={focus}
+        route={route}
         isVisible={isVisible}
         onPress={(point) =>
-          showOnMap(slugAt({ level: shownLevel.id, point }, levels))
+          open(slugAt({ level: shownLevel.id, point }, levels))
         }
-        onPressPlace={showOnMap}
+        onPressPlace={open}
       />
       <View style={styles.controls}>
         <LevelPicker

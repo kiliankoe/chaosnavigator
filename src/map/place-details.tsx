@@ -15,9 +15,11 @@ import { fromJson } from "@/schedule/download";
 import { type Fact, parseDetails, parseLocation } from "./details";
 import type { Place } from "./map";
 import { PlaceRow } from "./place-row";
+import { RouteDetails } from "./route-details";
 import { findPlace, isPoint } from "./selection";
 import { Actions, Failure, Heading } from "./sheet-parts";
-import { addressOf, showOnMap } from "./show-on-map";
+import { addressOf, showOnMap, showRoute } from "./show-on-map";
+import { StartPicker } from "./start-picker";
 import { useAnswer } from "./use-answer";
 import { useMap } from "./use-map";
 
@@ -31,7 +33,10 @@ const MAX_NEARBY = 8;
 
 /** The place given by the route's `place`, on a sheet above the map. */
 export function PlaceDetails() {
-  const { place: slug } = useLocalSearchParams<{ place: string }>();
+  const { place: slug, from } = useLocalSearchParams<{
+    place: string;
+    from?: string;
+  }>();
   const { places, placesFailed } = useMap();
   const place = findPlace(slug, places ?? []);
   // Stays, since another attempt must not ask about the point again.
@@ -41,6 +46,8 @@ export function PlaceDetails() {
   if (!places && !hasFailed && !isPoint(slug)) {
     return <ActivityIndicator style={styles.loading} />;
   }
+  if (from) return <RouteDetails from={from} to={slug} />;
+  if (from === "") return <StartPicker to={slug} />;
 
   return place ? (
     <KnownPlace key={slug} place={place} places={places ?? []} />
@@ -64,6 +71,7 @@ function KnownPlace({ place, places }: { place: Place; places: Place[] }) {
         address={addressOf(place.slug)}
       />
       <Actions>
+        <DirectionsButton slug={place.slug} />
         {link ? (
           <ActionButton
             title={link.title.charAt(0).toUpperCase() + link.title.slice(1)}
@@ -118,6 +126,11 @@ function Point({ slug, places }: { slug: string; places: Place[] }) {
         }
         subtitle={content?.subtitle ?? " "}
       />
+      {isPoint(slug) ? (
+        <Actions>
+          <DirectionsButton slug={slug} />
+        </Actions>
+      ) : null}
       {here.map((place) => (
         <PlaceRow key={place.id} place={place} />
       ))}
@@ -127,6 +140,17 @@ function Point({ slug, places }: { slug: string; places: Place[] }) {
       ))}
       {problem ? <Failure problem={problem} onRetry={retry} /> : null}
     </ScrollView>
+  );
+}
+
+function DirectionsButton({ slug }: { slug: string }) {
+  return (
+    <ActionButton
+      title="Directions"
+      symbol="sf:arrow.triangle.turn.up.right.diamond.fill"
+      isProminent
+      onPress={() => showRoute(slug)}
+    />
   );
 }
 
