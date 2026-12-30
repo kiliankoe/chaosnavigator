@@ -32,7 +32,7 @@ export default function PlanScreen() {
     })),
   ];
   const sections = agenda(schedule.days, entries, now).map(({ day, data }) => ({
-    title: day ? formatDay(day) : "Ended",
+    title: day === null ? "Ended" : formatDay(day),
     data,
   }));
 

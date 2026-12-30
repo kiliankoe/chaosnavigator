@@ -163,32 +163,32 @@ export function openingTime(schedule: Schedule, now: number): number {
     : programStart(schedule, first);
 }
 
-/** The day containing a time. Clamps to the first and last day. */
-export function dayAt(days: Day[], time: number): Day {
-  const day = days.filter(({ start }) => start <= time).at(-1) ?? days[0];
-  if (!day) throw new Error("A schedule has at least one day");
-  return day;
-}
-
 const DAY_MS = 24 * HOUR_MS;
+// For visitors, a day only ends during the night. The schedule's days change
+// even later, at 6.
+const NIGHT_MS = 4 * HOUR_MS;
 
 /**
- * The day a time belongs to. Days count on before and after the event: with
- * days 1 to 4, build-up is on day 0 and teardown on day 5.
+ * The number of the day by calendar date, for labels that name a time. Days
+ * count on before and after the event: with days 1 to 4, build-up is on day 0
+ * and teardown on day 5.
  */
-export function dayOf(days: Day[], time: number): Day {
-  const day = dayAt(days, time);
-  const distance =
-    time < day.start || time >= day.end
-      ? Math.floor((time - day.start) / DAY_MS)
-      : 0;
-  return distance === 0
-    ? day
-    : {
-        index: day.index + distance,
-        start: day.start + distance * DAY_MS,
-        end: day.start + (distance + 1) * DAY_MS,
-      };
+export function dateOf(days: Day[], time: number): number {
+  const first = days[0];
+  if (!first) throw new Error("A schedule has at least one day");
+  return first.index + Math.floor((time - first.midnight) / DAY_MS);
+}
+
+/** The number of the day a time is grouped under. The night ends the day. */
+export function dayOf(days: Day[], time: number): number {
+  return dateOf(days, time - NIGHT_MS);
+}
+
+/** The event's day a time is grouped under, or else the closest one. */
+export function dayAt(days: Day[], time: number): Day {
+  const index = dayOf(days, time);
+  const day = days.filter((candidate) => candidate.index <= index).at(-1);
+  return day ?? (days[0] as Day);
 }
 
 /** Build-up and teardown happen outside of the calendar's days. */

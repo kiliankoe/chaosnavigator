@@ -33,6 +33,7 @@ test("reads a session with all its details", () => {
         index: 1,
         start: Date.UTC(2026, 11, 27, 5),
         end: Date.UTC(2026, 11, 28, 5),
+        midnight: Date.UTC(2026, 11, 26, 23),
       },
     ],
     rooms: [{ name: "access", type: "LECTURE_HALL" }],

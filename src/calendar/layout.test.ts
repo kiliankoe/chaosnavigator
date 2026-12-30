@@ -4,6 +4,7 @@ import { sampleSchedule, sampleSession } from "@/schedule/sample";
 import type { Room, RoomType } from "@/schedule/schedule";
 import {
   columnOf,
+  dateOf,
   dayAt,
   dayOf,
   ELSEWHERE,
@@ -173,11 +174,18 @@ test("shows sessions without a known room elsewhere", () => {
 });
 
 const eventStart = Date.parse("2026-12-27T06:00:00+01:00");
-const firstDay = { index: 1, start: eventStart, end: eventStart + 24 * hour };
+const firstMidnight = Date.parse("2026-12-27T00:00:00+01:00");
+const firstDay = {
+  index: 1,
+  start: eventStart,
+  end: eventStart + 24 * hour,
+  midnight: firstMidnight,
+};
 const days = [0, 1, 2, 3].map((offset) => ({
   index: offset + 1,
-  start: eventStart + offset * 24 * hour,
-  end: eventStart + (offset + 1) * 24 * hour,
+  start: firstDay.start + offset * 24 * hour,
+  end: firstDay.end + offset * 24 * hour,
+  midnight: firstDay.midnight + offset * 24 * hour,
 }));
 const eventEnd = eventStart + 4 * 24 * hour;
 
@@ -236,8 +244,8 @@ test("opens at the current time only during the event", () => {
 
 test.each([
   ["before the event", eventStart - hour, 1],
-  ["just before the day changes", eventStart + 24 * hour - 1, 1],
-  ["when the day changes", eventStart + 24 * hour, 2],
+  ["just before 04:00", firstMidnight + 28 * hour - 1, 1],
+  ["at 04:00", firstMidnight + 28 * hour, 2],
   ["after the event", eventEnd + hour, 4],
 ])("finds the day %s", (_, time, index) => {
   expect(dayAt(days, time).index).toBe(index);
@@ -259,18 +267,19 @@ test("counts favorites of up to 6 hours as occupying", () => {
   expect(occupying(schedule, favorites)).toEqual([talk, longest]);
 });
 
-test("counts conference days on before and after the event", async () => {
+test("changes the date at midnight and the day at 04:00, also outside of the event", async () => {
   await fc.assert(
     fc.property(
       fc.integer({ min: -5, max: 10 }),
-      fc.nat(24 * hour - 1),
-      (index, sinceStart) => {
-        const start = eventStart + (index - 1) * 24 * hour;
-        expect(dayOf(days, start + sinceStart)).toEqual({
-          index,
-          start,
-          end: start + 24 * hour,
-        });
+      fc.nat(23),
+      // The first and last moment of an hour, where a day can change.
+      fc.constantFrom(0, hour - 1),
+      (date, hours, sinceFullHour) => {
+        const midnight = firstMidnight + (date - 1) * 24 * hour;
+        const time = midnight + hours * hour + sinceFullHour;
+
+        expect(dateOf(days, time)).toBe(date);
+        expect(dayOf(days, time)).toBe(hours < 4 ? date - 1 : date);
       },
     ),
   );

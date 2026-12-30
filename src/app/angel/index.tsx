@@ -37,7 +37,10 @@ function Shifts({ schedule }: { schedule: Schedule }) {
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const sections = agenda(schedule.days, shifts ?? [], now).map(
-    ({ day, data }) => ({ title: day ? formatDay(day) : "Ended", data }),
+    ({ day, data }) => ({
+      title: day === null ? "Ended" : formatDay(day),
+      data,
+    }),
   );
 
   return (

@@ -100,7 +100,7 @@ function Calendar({ schedule }: { schedule: Schedule }) {
       <SafeAreaView edges={{ right: true }} style={styles.days}>
         <SegmentedControl
           style={styles.dayPicker}
-          values={schedule.days.map(formatDay)}
+          values={schedule.days.map(({ index }) => formatDay(index))}
           selectedIndex={schedule.days.indexOf(day)}
           onChange={(event) => {
             const next = schedule.days[event.nativeEvent.selectedSegmentIndex];

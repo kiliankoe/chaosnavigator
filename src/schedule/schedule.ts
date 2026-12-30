@@ -2,7 +2,13 @@ import { z } from "zod";
 import { listOf } from "./lists";
 
 /** All times are milliseconds since the epoch. */
-export type Day = { index: number; start: number; end: number };
+export type Day = {
+  index: number;
+  start: number;
+  end: number;
+  /** When the calendar date of the start begins. */
+  midnight: number;
+};
 
 export type RoomType = "LECTURE_HALL" | "STAGE" | "WORKSHOP" | "OTHER";
 
@@ -47,7 +53,22 @@ const time = z.iso
   .transform((iso) => Date.parse(iso));
 const named = z.object({ name: z.string() });
 
-const daySchema = z.object({ index: z.number(), start: time, end: time });
+const daySchema = z
+  .object({ index: z.number(), start: z.string(), end: time })
+  .transform(({ start, ...day }) => ({
+    ...day,
+    start,
+    // Keeps the offset of the event.
+    midnight: start.replace(/T\d\d:\d\d(:\d\d(\.\d+)?)?/, "T00:00:00"),
+  }))
+  .pipe(
+    z.object({
+      index: z.number(),
+      start: time,
+      end: z.number(),
+      midnight: time,
+    }),
+  );
 
 const roomSchema = z
   .object({
