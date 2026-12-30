@@ -6,9 +6,12 @@ import {
   useEffect,
   useImperativeHandle,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
+  type LayoutChangeEvent,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -256,6 +259,15 @@ export function CalendarGrid({
     };
   }, [shown, tabBar.right]);
 
+  // The web does not take the start from contentOffset, and cannot scroll before
+  // the calendar is visible.
+  const hasStarted = useRef(Platform.OS !== "web");
+  const scrollToStart = (event: LayoutChangeEvent) => {
+    if (hasStarted.current || event.nativeEvent.layout.height === 0) return;
+    hasStarted.current = true;
+    if (!shown) scrollToTarget({ time: initialTime }, false);
+  };
+
   useImperativeHandle(ref, () => ({
     scrollTo: scrollToTarget,
     show: ({ id, start }, column) => setShown({ id, start, column }),
@@ -342,9 +354,11 @@ export function CalendarGrid({
       {/* The tab bar only finds the scroll view by itself if it comes first. */}
       <ScrollViewMarker style={styles.grid}>
         <Animated.ScrollView
-          // Only iOS scrolls a single view along both axes.
+          // Android does not scroll a single view along both axes.
           ref={scrollRef}
+          style={styles.scroll}
           contentOffset={initialOffset}
+          onLayout={scrollToStart}
           // A tap on the status bar would lead to the morning of day 1.
           scrollsToTop={false}
           onScroll={onScroll}
@@ -548,6 +562,8 @@ const NOW_COLOR = "#ff3b30";
 
 const styles = StyleSheet.create({
   grid: { flex: 1 },
+  // The web scrolls along one axis otherwise.
+  scroll: Platform.select({ web: { overflow: "scroll" }, default: {} }),
   rooms: {
     position: "absolute",
     zIndex: 1,

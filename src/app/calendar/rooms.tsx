@@ -1,8 +1,9 @@
-import { Stack, useTheme } from "expo-router";
+import { useTheme } from "expo-router";
 import { useState } from "react";
 import { SectionList, StyleSheet, Text } from "react-native";
 import { ELSEWHERE, roomColumns } from "@/calendar/layout";
 import { RoomRow } from "@/calendar/room-row";
+import { SearchBar } from "@/components/search-bar";
 import { SectionTitle } from "@/components/section-title";
 import type { Room, RoomType } from "@/schedule/schedule";
 import { searchNames } from "@/schedule/search";
@@ -37,12 +38,11 @@ export default function RoomsScreen() {
 
   return (
     <>
-      <Stack.SearchBar
+      <SearchBar
         placement="stacked"
         hideWhenScrolling={false}
         placeholder="Rooms"
-        onChangeText={(event) => setQuery(event.nativeEvent.text)}
-        onCancelButtonPress={() => setQuery("")}
+        onChangeText={setQuery}
       />
       <SectionList
         sections={sections}

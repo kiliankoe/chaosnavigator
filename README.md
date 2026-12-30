@@ -6,7 +6,7 @@ Another app for finding your way around chaos events, primarily Chaos Communicat
 
 Ideally the app will cover other events as well, like Datenspuren, GPN, NOOK and others, but this is even more _Zukunftsmusik_.
 
-Runs on iOS and Android.
+Runs on iOS, Android (soon) and on the web (as a basic version).
 
 ![screenshot of the fahrplan with visible angel shift and marked favorite](./img/fahrplan.png)
 

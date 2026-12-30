@@ -89,3 +89,25 @@ test("works without a usable storage", () => {
   expect(favorites.current()).toEqual(new Set(["a"]));
   expect(seen).toEqual([new Set(["a"])]);
 });
+
+test("takes over what another browser tab stored", () => {
+  let storedElsewhere = () => {};
+  const storage: FavoriteStorage = {
+    ...storageWith(null),
+    subscribe: (listener) => {
+      storedElsewhere = listener;
+    },
+  };
+  const favorites = createFavorites(storage);
+  const seen: ReadonlySet<string>[] = [];
+  favorites.subscribe(() => {
+    seen.push(favorites.current());
+  });
+
+  storage.write('["a"]');
+  storedElsewhere();
+  favorites.toggle("b");
+
+  expect(seen).toEqual([new Set(["a"]), new Set(["a", "b"])]);
+  expect(createFavorites(storage).current()).toEqual(new Set(["a", "b"]));
+});

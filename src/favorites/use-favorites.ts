@@ -1,23 +1,8 @@
-import { File, Paths } from "expo-file-system";
 import { useSyncExternalStore } from "react";
 import { createFavorites } from "./favorites";
+import { favoriteStorage } from "./storage";
 
-const file = () => new File(Paths.document, "favorites.json");
-// An interrupted write would cost all favorites, so they are written here and
-// then moved. iOS removes the old file first, which can leave only this one.
-const newFile = () => new File(Paths.document, "favorites.new.json");
-
-const favorites = createFavorites({
-  read() {
-    const stored = [file(), newFile()].find(({ exists }) => exists);
-    return stored?.textSync() ?? null;
-  },
-  write(content) {
-    const temporary = newFile();
-    temporary.writeSync(content);
-    temporary.moveSync(file(), { overwrite: true });
-  },
-});
+const favorites = createFavorites(favoriteStorage);
 
 export const toggleFavorite = favorites.toggle;
 

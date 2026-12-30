@@ -141,6 +141,8 @@ const styles = StyleSheet.create({
   calendar: { flex: 1 },
   days: {
     flex: 0,
+    // The web makes the row flat without it.
+    flexBasis: "auto",
     flexDirection: "row",
     alignItems: "center",
     gap: 12,

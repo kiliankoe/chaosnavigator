@@ -1,4 +1,4 @@
-import { Stack, useTheme } from "expo-router";
+import { useTheme } from "expo-router";
 import { type ReactElement, useMemo, useState } from "react";
 import { Pressable, SectionList, StyleSheet, Text } from "react-native";
 import { ShiftRow } from "@/angel/shift-row";
@@ -8,6 +8,7 @@ import { RoomRow } from "@/calendar/room-row";
 import { useNow } from "@/clock";
 import { BesideTabBar } from "@/components/beside-tab-bar";
 import { ScheduleLoading } from "@/components/schedule-loading";
+import { SearchBar } from "@/components/search-bar";
 import { SectionTitle } from "@/components/section-title";
 import { PersonRow } from "@/people/person-row";
 import type { Schedule } from "@/schedule/schedule";
@@ -25,12 +26,11 @@ export default function SearchScreen() {
 
   return (
     <>
-      <Stack.SearchBar
+      <SearchBar
         placeholder={
           shifts ? "Sessions, shifts, people, rooms" : "Sessions, people, rooms"
         }
-        onChangeText={(event) => setQuery(event.nativeEvent.text)}
-        onCancelButtonPress={() => setQuery("")}
+        onChangeText={setQuery}
       />
       {schedule ? (
         <BesideTabBar>

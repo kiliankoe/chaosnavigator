@@ -4,6 +4,8 @@ import { z } from "zod";
 export type FavoriteStorage = {
   read(): string | null;
   write(content: string): void;
+  /** Reports changes by others, such as a second browser tab. */
+  subscribe?(listener: () => void): void;
 };
 
 export type Favorites = {
@@ -32,6 +34,11 @@ function load(storage: FavoriteStorage): ReadonlySet<string> {
 export function createFavorites(storage: FavoriteStorage): Favorites {
   let ids = load(storage);
   const listeners = new Set<() => void>();
+  const change = (next: ReadonlySet<string>) => {
+    ids = next;
+    for (const listener of listeners) listener();
+  };
+  storage.subscribe?.(() => change(load(storage)));
 
   return {
     current: () => ids,
@@ -39,13 +46,12 @@ export function createFavorites(storage: FavoriteStorage): Favorites {
     toggle(id) {
       const next = new Set(ids);
       if (!next.delete(id)) next.add(id);
-      ids = next;
       try {
-        storage.write(JSON.stringify([...ids]));
+        storage.write(JSON.stringify([...next]));
       } catch {
         // The next change stores this one as well.
       }
-      for (const listener of listeners) listener();
+      change(next);
     },
 
     subscribe(listener) {

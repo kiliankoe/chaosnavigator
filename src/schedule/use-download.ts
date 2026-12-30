@@ -1,5 +1,12 @@
 import { useCallback, useRef, useState } from "react";
+import { Platform } from "react-native";
 import { download, loadStored, type Parse, type Storage } from "./download";
+
+// Browsers would otherwise reuse a download for hours without asking the server.
+const request: typeof fetch =
+  Platform.OS === "web"
+    ? (url, options) => fetch(url, { ...options, cache: "no-cache" })
+    : fetch;
 
 /** Starts empty. `load` reads the stored version, `refresh` a newer one. */
 export function useDownload<T>(url: string, storage: Storage, parse: Parse<T>) {
@@ -37,7 +44,7 @@ export function useDownload<T>(url: string, storage: Storage, parse: Parse<T>) {
             etag.current,
             storage,
             parse,
-            fetch,
+            request,
           );
           if (update) {
             etag.current = update.etag;

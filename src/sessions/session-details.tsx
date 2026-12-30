@@ -1,12 +1,11 @@
-import { Stack, useLocalSearchParams, useTheme } from "expo-router";
+import { useLocalSearchParams, useTheme } from "expo-router";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { ShowInCalendar } from "@/calendar/show-in-calendar";
 import { BesideTabBar } from "@/components/beside-tab-bar";
 import { Markdown } from "@/components/markdown";
 import { openLink } from "@/components/open-link";
 import type { Tab } from "@/components/tab";
-import { FAVORITE_COLOR } from "@/favorites/color";
-import { toggleFavorite, useIsFavorite } from "@/favorites/use-favorites";
+import { FavoriteButton } from "@/favorites/favorite-button";
 import { PersonPill } from "@/people/person-pill";
 import { formatPeriod } from "@/schedule/format";
 import type { Session } from "@/schedule/schedule";
@@ -17,7 +16,6 @@ export function SessionDetails({ tab }: { tab: Tab }) {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { schedule } = useSchedule();
   const { colors } = useTheme();
-  const isFavorite = useIsFavorite(id);
 
   const session = schedule?.sessions.find((candidate) => candidate.id === id);
   if (!schedule || !session) {
@@ -43,16 +41,7 @@ export function SessionDetails({ tab }: { tab: Tab }) {
 
   return (
     <BesideTabBar>
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button
-          icon={isFavorite ? "star.fill" : "star"}
-          tintColor={isFavorite ? FAVORITE_COLOR : undefined}
-          accessibilityLabel={
-            isFavorite ? "Remove from favorites" : "Add to favorites"
-          }
-          onPress={() => toggleFavorite(id)}
-        />
-      </Stack.Toolbar>
+      <FavoriteButton id={id} />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={styles.content}
