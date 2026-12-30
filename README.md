@@ -8,6 +8,10 @@ Ideally the app will cover other events as well, like Datenspuren, GPN, NOOK and
 
 Runs on iOS and Android.
 
+![screenshot of the fahrplan with visible angel shift and marked favorite](./img/fahrplan.png)
+
+A demo screenshot of the current progress, on iPhone Duo. A combined fahrplan showing angel shifts (purple) and marked favorites.
+
 ## Development
 
 The nix flake provides everything except Xcode. Use direnv or the nix dev shell.
