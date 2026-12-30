@@ -1,0 +1,187 @@
+import { z } from "zod";
+
+/** All times are milliseconds since the epoch. */
+export type Day = { index: number; start: number; end: number };
+
+export type RoomType = "LECTURE_HALL" | "STAGE" | "WORKSHOP" | "OTHER";
+
+export type Room = { id: string; name: string; type: RoomType };
+
+export type Link = { title: string; url: string };
+
+export type Session = {
+  id: string;
+  title: string;
+  subtitle: string | null;
+  abstract: string | null;
+  /** Markdown, by language code. */
+  description: Record<string, string>;
+  start: number;
+  end: number;
+  roomId: string | null;
+  /** Where the session takes place: the name of its room, else free text. */
+  place: string | null;
+  kind: "official" | "assembly" | "sos";
+  /** Everyone involved, not only speakers. */
+  people: string[];
+  languages: string[];
+  interpretations: string[];
+  track: { name: string; color: string } | null;
+  url: string | null;
+  links: Link[];
+};
+
+export type Schedule = {
+  title: string;
+  timeZone: string;
+  days: Day[];
+  rooms: Room[];
+  sessions: Session[];
+};
+
+const time = z.iso
+  .datetime({ offset: true })
+  .transform((iso) => Date.parse(iso));
+const named = z.object({ name: z.string() });
+
+/** Keeps the valid items of a list. */
+function listOf<T extends z.ZodType>(item: T) {
+  return z
+    .array(z.unknown())
+    .nullish()
+    .transform((values) =>
+      (values ?? []).flatMap((value) => {
+        const result = item.safeParse(value);
+        return result.success ? [result.data] : [];
+      }),
+    );
+}
+
+const daySchema = z.object({ index: z.number(), start: time, end: time });
+
+const roomSchema = z
+  .object({
+    guid: z.string(),
+    name: z.string(),
+    type: z.enum(["LECTURE_HALL", "STAGE", "WORKSHOP", "OTHER"]).catch("OTHER"),
+  })
+  .transform(({ guid, name, type }): Room => ({ id: guid, name, type }));
+
+const trackSchema = z.object({
+  slug: z.string(),
+  name: z.string(),
+  colors: z.object({ light: z.string() }),
+});
+
+const linkSchema = z.object({
+  type: z.string().nullish(),
+  title: z.string().nullish(),
+  url: z.string(),
+});
+
+const eventSchema = z
+  .object({
+    guid: z.string(),
+    title: z.string(),
+    subtitle: z.string().nullish(),
+    abstract: z.string().nullish(),
+    description: z.record(z.string(), z.string()).nullish().catch(null),
+    start: time,
+    end: time,
+    room: named.extend({ guid: z.string() }).nullish(),
+    location: named.nullish().catch(null),
+    meta: z.object({
+      kind: z.enum(["official", "assembly", "sos"]).catch("assembly"),
+    }),
+    participants: listOf(named),
+    languages: listOf(z.string()),
+    interpretations: listOf(z.string()),
+    track: z.object({ slug: z.string() }).nullish().catch(null),
+    url: z.string().nullish(),
+    links: listOf(linkSchema),
+  })
+  .refine(({ start, end }) => start < end);
+
+function isTimeZone(name: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: name });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Web pages linked from an event. Some addresses are relative to its own. */
+function webLinks({ url: base, links }: z.infer<typeof eventSchema>): Link[] {
+  return links.flatMap(({ type, title, url }) => {
+    // Nearly every session has a feedback form, which would only be noise.
+    if (type === "FEEDBACK") return [];
+    try {
+      const { href, protocol } = new URL(url, base ?? undefined);
+      return /^https?:$/.test(protocol)
+        ? [{ title: title || href, url: href }]
+        : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+const documentSchema = z.object({
+  schedule: z.object({
+    conference: z.object({
+      title: z.string(),
+      timeZone: named.refine(({ name }) => isTimeZone(name)),
+      days: z.array(daySchema).min(1),
+      rooms: listOf(roomSchema),
+      tracks: listOf(trackSchema),
+    }),
+    events: z.array(z.unknown()),
+  }),
+});
+
+/**
+ * Reads a Schedule2 document (https://c3voc.de/schedule/schema2.json).
+ *
+ * A broken session, room or track is left out instead of failing the whole
+ * schedule. Throws when the document itself or its days are unusable.
+ */
+export function parseSchedule(document: unknown): Schedule {
+  const { schedule } = documentSchema.parse(document);
+  const { conference } = schedule;
+  const events = listOf(eventSchema).parse(schedule.events);
+  if (events.length === 0 && schedule.events.length > 0) {
+    throw new Error("The schedule has sessions, but none is readable");
+  }
+  const tracks = new Map(
+    conference.tracks.map(({ slug, name, colors }) => [
+      slug,
+      { name, color: colors.light },
+    ]),
+  );
+
+  return {
+    title: conference.title,
+    timeZone: conference.timeZone.name,
+    days: conference.days,
+    rooms: conference.rooms,
+    sessions: events.map((event) => ({
+      id: event.guid,
+      title: event.title,
+      subtitle: event.subtitle || null,
+      abstract: event.abstract || null,
+      description: event.description ?? {},
+      start: event.start,
+      end: event.end,
+      roomId: event.room?.guid ?? null,
+      place: event.room?.name ?? event.location?.name ?? null,
+      kind: event.meta.kind,
+      people: event.participants.map(({ name }) => name),
+      languages: event.languages,
+      interpretations: event.interpretations,
+      track: tracks.get(event.track?.slug ?? "") ?? null,
+      url: event.url ?? null,
+      links: webLinks(event),
+    })),
+  };
+}

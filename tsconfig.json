@@ -1,6 +1,8 @@
 {
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
+    // Hermes lacks later additions such as toSorted, but Node runs the tests.
+    "lib": ["DOM", "ES2022"],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "paths": { "@/*": ["./src/*"] }

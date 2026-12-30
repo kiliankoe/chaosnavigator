@@ -23,4 +23,5 @@ jobs:
       - run: nix develop -c biome ci --error-on-warnings .
       - run: nix develop -c shellcheck scripts/fetch-fixtures.sh
       - run: nix develop -c pnpm typecheck
+      - run: nix develop -c pnpm test
       - run: nix develop -c pnpm bundle
