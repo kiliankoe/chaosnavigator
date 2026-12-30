@@ -2,10 +2,14 @@ import * as SecureStore from "expo-secure-store";
 import { useEffect, useSyncExternalStore } from "react";
 import { useOnReturn } from "@/components/use-on-return";
 import config from "@/config/config.json";
+import { isRecorded, source } from "@/config/source";
 import { fileStorage } from "@/schedule/storage";
 import { createAngel } from "./angel";
 
-const KEY = "engelsystem-key";
+// Keeps the real key from the development server, and the real content.
+const PREFIX = isRecorded ? "recorded-" : "";
+const KEY = `${PREFIX}engelsystem-key`;
+const engelsystem = source(config.engelsystemUrl);
 // Keeps the key out of backups that are restored on another device.
 const OPTIONS = {
   keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
@@ -13,8 +17,8 @@ const OPTIONS = {
 
 export const angel = createAngel({
   urls: {
-    shifts: `${config.engelsystemUrl}/shifts-json-export`,
-    news: `${config.engelsystemUrl}/atom`,
+    shifts: `${engelsystem}/shifts-json-export`,
+    news: `${engelsystem}/atom`,
   },
   keys: {
     read: () => SecureStore.getItemAsync(KEY),
@@ -22,8 +26,8 @@ export const angel = createAngel({
     remove: () => SecureStore.deleteItemAsync(KEY),
   },
   storages: {
-    shifts: fileStorage("shifts.txt"),
-    news: fileStorage("news.txt"),
+    shifts: fileStorage(`${PREFIX}shifts.txt`),
+    news: fileStorage(`${PREFIX}news.txt`),
   },
   fetch: (...request) => fetch(...request),
 });

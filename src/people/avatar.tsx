@@ -1,6 +1,7 @@
 import { Image } from "expo-image";
 import { useTheme } from "expo-router";
 import { StyleSheet, Text, View } from "react-native";
+import { source } from "@/config/source";
 import type { Person } from "@/schedule/schedule";
 import { useSchedule } from "@/schedule/use-schedule";
 
@@ -30,7 +31,9 @@ export function Avatar({ person, size }: { person: Person; size: number }) {
       >
         {Array.from(person.name.trim())[0]?.toUpperCase()}
       </Text>
-      {uri ? <Image source={uri} style={StyleSheet.absoluteFill} /> : null}
+      {uri ? (
+        <Image source={source(uri)} style={StyleSheet.absoluteFill} />
+      ) : null}
     </View>
   );
 }

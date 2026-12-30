@@ -30,6 +30,22 @@ mkdir -p "$snapshot"
 cp "$out/schedule/schedule.v2.json" "$out/media/streams.json" "$snapshot/"
 
 fetch schedule/schedule.json "$api/schedule.json"
+# People come and go in the schedule, so earlier pictures are kept.
+mkdir -p "$out/schedule/avatars"
+pictures="$(mktemp -d)"
+trap 'command rm -rf "$pictures" "${staging:-}"' EXIT
+jq -r '.. | .avatar? // empty | select(startswith("https://"))' "$out/schedule/schedule.json" |
+  sort -u | while read -r url; do
+  [[ -e "$out/schedule/avatars/${url##*/}" ]] ||
+    printf 'url = "%s"\noutput = "%s"\n' "$url" "$pictures/${url##*/}"
+done >"$pictures/.list"
+if [[ -s "$pictures/.list" ]]; then
+  # Some pictures are gone, and curl names them. With --retry, it would keep
+  # those that were cut off. The next run asks for them again.
+  curl -fsSL --remove-on-error --parallel --parallel-max 6 --config "$pictures/.list" || true
+  find "$pictures" -type f ! -name .list -exec mv {} "$out/schedule/avatars/" \;
+fi
+
 fetch schedule/official.ics "$api/ical/events/?kind=official"
 
 fetch hub/openapi.json "$api/openapi.json"
@@ -42,7 +58,6 @@ fetch engelsystem/info.json "https://engel.events.ccc.de/api/v0-beta/info"
 fetch media/conference.json "https://api.media.ccc.de/public/conferences/$event"
 # The conference lists recordings without their files, those are only in the event.
 staging="$(mktemp -d)"
-trap 'command rm -rf "$staging"' EXIT
 jq -r --arg dir "$staging" '.events[].guid
   | "url = \"https://api.media.ccc.de/public/events/\(.)\"\noutput = \"\($dir)/\(.).json\""' \
   "$out/media/conference.json" |
