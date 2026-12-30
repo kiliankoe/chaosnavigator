@@ -1,5 +1,5 @@
 {
-  description = "Congress Navigator: an app for finding your way around Chaos Communication Congress";
+  description = "Chaosnavigator: an app for finding your way around Chaos Communication Congress";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 
