@@ -27,6 +27,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScrollViewMarker } from "react-native-screens/experimental";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { useNow } from "@/clock";
+import { FAVORITE_COLOR } from "@/favorites/color";
+import { useFavorites } from "@/favorites/use-favorites";
 import { formatTime } from "@/schedule/format";
 import type { Schedule, Session } from "@/schedule/schedule";
 import { HourBlock, SessionBlock } from "./blocks";
@@ -36,6 +38,7 @@ import {
   ELSEWHERE,
   elsewhere,
   groupByHour,
+  occupying,
   placeInLanes,
   roomColumns,
 } from "./layout";
@@ -46,6 +49,9 @@ const TIME_WIDTH = 48;
 const HEADER_HEIGHT = 32;
 const COLUMN_WIDTH = 140;
 const NOW_HEIGHT = 18;
+// Overlapping favorites are marked side by side. A third bar would run into
+// the time labels.
+const MARK_WIDTH = 3;
 
 // The visible part is redrawn in steps of this size, with one step to spare on
 // each side. Drawing all sessions at once takes seconds.
@@ -121,6 +127,20 @@ export function CalendarGrid({
   // The React Compiler does not cache this, and scrolling renders often.
   const columns = useMemo(() => columnsOf(schedule), [schedule]);
   const width = columns.length * columnWidth;
+
+  const favorites = useFavorites();
+  const occupied = useMemo(
+    () =>
+      placeInLanes(occupying(schedule, favorites)).map(({ entry, lane }) => ({
+        id: entry.id,
+        lane,
+        position: {
+          top: pointsFor(entry.start - start, scale),
+          height: pointsFor(entry.end - entry.start, scale),
+        },
+      })),
+    [schedule, favorites, start, scale],
+  );
 
   // Leaves some of the past visible above the target.
   const offsetFor = (time: number) =>
@@ -304,6 +324,10 @@ export function CalendarGrid({
           scrollIndicatorInsets={{ bottom: tabBar.bottom }}
           contentContainerStyle={{ width: timeWidth + width, height }}
         >
+          {occupied.map(({ id, position }) => (
+            <View key={id} style={[styles.occupied, position]} />
+          ))}
+
           {hours.map((hour) => (
             <View
               key={hour}
@@ -327,6 +351,7 @@ export function CalendarGrid({
                       <SessionBlock
                         key={entry.id}
                         session={entry}
+                        isFavorite={favorites.has(entry.id)}
                         pulses={entry.id === shown?.id}
                         room={name}
                         timeZone={schedule.timeZone}
@@ -349,6 +374,13 @@ export function CalendarGrid({
                       <HourBlock
                         key={group.start}
                         group={group}
+                        // One that runs for days would mark every hour.
+                        hasFavorite={
+                          group.sessions.some(({ id }) => favorites.has(id)) ||
+                          group.running.some((session) =>
+                            occupied.some(({ id }) => id === session.id),
+                          )
+                        }
                         pulses={group.sessions.some(
                           ({ id }) => id === shown?.id,
                         )}
@@ -377,6 +409,16 @@ export function CalendarGrid({
               timesStyle,
             ]}
           >
+            {occupied.map(({ id, lane, position }) => (
+              <View
+                key={id}
+                style={[
+                  styles.occupiedMark,
+                  position,
+                  { right: Math.min(lane, 1) * (MARK_WIDTH + 1) },
+                ]}
+              />
+            ))}
             {hours.slice(1).map((hour) => (
               <Text
                 maxFontSizeMultiplier={MAX_FONT_SCALE}
@@ -436,7 +478,7 @@ const styles = StyleSheet.create({
   },
   time: {
     position: "absolute",
-    right: 6,
+    right: 9,
     fontSize: 11,
     lineHeight: 16,
     opacity: 0.6,
@@ -447,6 +489,19 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: StyleSheet.hairlineWidth,
+  },
+  // Overlapping favorites add up to a stronger color.
+  occupied: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    backgroundColor: FAVORITE_COLOR,
+    opacity: 0.12,
+  },
+  occupiedMark: {
+    position: "absolute",
+    width: MARK_WIDTH,
+    backgroundColor: FAVORITE_COLOR,
   },
   columns: { position: "absolute", top: 0, bottom: 0, right: 0 },
   nowTime: {

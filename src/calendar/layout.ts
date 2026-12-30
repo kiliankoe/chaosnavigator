@@ -120,6 +120,22 @@ export function elsewhere(schedule: Schedule): HourGroup[] {
   );
 }
 
+const MAX_OCCUPYING_MS = 6 * HOUR_MS;
+
+/**
+ * The favorite sessions that keep their visitor busy. People only drop in on
+ * longer ones, such as a workshop that is open all day.
+ */
+export function occupying(
+  schedule: Schedule,
+  favorites: ReadonlySet<string>,
+): Session[] {
+  return schedule.sessions.filter(
+    ({ id, start, end }) =>
+      favorites.has(id) && end - start <= MAX_OCCUPYING_MS,
+  );
+}
+
 /**
  * When the program of a day starts: with its first official session that has a
  * room. Without one, its first session with a room counts, else the day itself.

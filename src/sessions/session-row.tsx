@@ -1,8 +1,11 @@
-import { useRouter, useTheme } from "expo-router";
-import { Pressable, StyleSheet, Text } from "react-native";
+import { useTheme } from "expo-router";
+import { StyleSheet, Text, View } from "react-native";
 import type { Tab } from "@/components/tab";
+import { FavoriteStar } from "@/favorites/favorite-star";
+import { useIsFavorite } from "@/favorites/use-favorites";
 import { formatPeriod } from "@/schedule/format";
 import type { Schedule, Session } from "@/schedule/schedule";
+import { SessionLink } from "./session-link";
 
 export function SessionRow({
   session,
@@ -17,29 +20,31 @@ export function SessionRow({
   tab: Tab;
 }) {
   const { colors } = useTheme();
-  const router = useRouter();
   const time = formatPeriod(session, schedule);
   const hasEnded = session.end <= now;
+  const isFavorite = useIsFavorite(session.id);
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={() =>
-        router.push({ pathname: `/${tab}/[id]`, params: { id: session.id } })
-      }
-      style={({ pressed }) => [
-        styles.row,
-        { borderColor: colors.border, opacity: pressed ? 0.5 : 1 },
-      ]}
+    <SessionLink
+      session={session}
+      tab={tab}
+      style={[styles.row, { borderColor: colors.border }]}
     >
-      <Text
-        style={[
-          styles.title,
-          { color: colors.text, opacity: hasEnded ? 0.6 : 1 },
-        ]}
-      >
-        {session.title}
-      </Text>
+      <View style={styles.heading}>
+        <Text
+          style={[
+            styles.title,
+            { color: colors.text, opacity: hasEnded ? 0.6 : 1 },
+          ]}
+        >
+          {session.title}
+        </Text>
+        {isFavorite ? (
+          <View accessible accessibilityLabel="Favorite">
+            <FavoriteStar size={17} />
+          </View>
+        ) : null}
+      </View>
       {session.people.length > 0 ? (
         <Text style={[styles.detail, { color: colors.text }]}>
           {session.people.map(({ name }) => name).join(", ")}
@@ -48,7 +53,7 @@ export function SessionRow({
       <Text style={[styles.detail, { color: colors.text }]}>
         {[hasEnded && "Ended", time, session.place].filter(Boolean).join(" · ")}
       </Text>
-    </Pressable>
+    </SessionLink>
   );
 }
 
@@ -59,6 +64,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     gap: 2,
   },
-  title: { fontSize: 17 },
+  heading: { flexDirection: "row", alignItems: "center", gap: 8 },
+  title: { flex: 1, fontSize: 17 },
   detail: { fontSize: 15, opacity: 0.6 },
 });

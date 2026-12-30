@@ -8,6 +8,7 @@ import {
   ELSEWHERE,
   elsewhere,
   groupByHour,
+  occupying,
   openingTime,
   placeInLanes,
   programStart,
@@ -238,4 +239,20 @@ test.each([
   ["after the event", eventEnd + hour, 4],
 ])("finds the day %s", (_, time, index) => {
   expect(dayAt(days, time).index).toBe(index);
+});
+
+test("counts favorites of up to 6 hours as occupying", () => {
+  const lasting = (id: string, length: number) =>
+    sampleSession({ id, start: eventStart, end: eventStart + length });
+  const talk = lasting("talk", hour);
+  const longest = lasting("longest", 6 * hour);
+  const helpdesk = lasting("helpdesk", 6 * hour + minute);
+  const schedule = sampleSchedule({
+    sessions: [talk, lasting("no favorite", hour), helpdesk, longest],
+  });
+
+  // Starred in another order than scheduled, and one session is gone since.
+  const favorites = new Set(["longest", "gone", "helpdesk", "talk"]);
+
+  expect(occupying(schedule, favorites)).toEqual([talk, longest]);
 });

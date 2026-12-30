@@ -1,13 +1,15 @@
 import { useRouter, useTheme } from "expo-router";
 import { memo, type ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import Animated, {
   type SharedValue,
   useAnimatedStyle,
   useSharedValue,
 } from "react-native-reanimated";
+import { FavoriteStar } from "@/favorites/favorite-star";
 import { formatTime } from "@/schedule/format";
 import type { Session } from "@/schedule/schedule";
+import { SessionLink } from "@/sessions/session-link";
 import { HOUR_MS, pointsFor } from "./geometry";
 import type { HourGroup } from "./layout";
 import { PULSE_DELAY_MS, PULSE_MS } from "./pulse";
@@ -22,6 +24,7 @@ type Position = { top: number; left: number; width: number };
 // Scrolling renders the grid again in steps, mostly with the same blocks.
 export const SessionBlock = memo(function SessionBlock({
   session,
+  isFavorite,
   pulses,
   room,
   timeZone,
@@ -29,26 +32,27 @@ export const SessionBlock = memo(function SessionBlock({
   ...position
 }: Position & {
   session: Session;
+  isFavorite: boolean;
   pulses: boolean;
   room: string;
   timeZone: string;
   scrollY: SharedValue<number>;
 }) {
-  const router = useRouter();
   const time = formatTime(session.start, timeZone);
   const people = session.people.map(({ name }) => name).join(", ");
 
   return (
     <Block
       {...position}
+      session={session}
       pulses={pulses}
       duration={session.end - session.start}
       scrollY={scrollY}
       color={session.track?.color ?? NEUTRAL_COLOR}
-      label={[session.title, people, room, time].filter(Boolean).join(", ")}
-      onPress={() =>
-        router.push({ pathname: "/calendar/[id]", params: { id: session.id } })
-      }
+      isFavorite={isFavorite}
+      label={[session.title, isFavorite && "favorite", people, room, time]
+        .filter(Boolean)
+        .join(", ")}
       text={session.title}
       time={time}
       people={people}
@@ -59,12 +63,14 @@ export const SessionBlock = memo(function SessionBlock({
 /** Stands for all sessions of a column within one hour. */
 export function HourBlock({
   group,
+  hasFavorite,
   pulses,
   column,
   timeZone,
   ...position
 }: Position & {
   group: HourGroup;
+  hasFavorite: boolean;
   pulses: boolean;
   column: { id: string; name: string };
   timeZone: string;
@@ -85,7 +91,15 @@ export function HourBlock({
       pulses={pulses}
       duration={HOUR_MS}
       color={NEUTRAL_COLOR}
-      label={`${count}, ${column.name}, ${formatTime(group.start, timeZone)}`}
+      isFavorite={hasFavorite}
+      label={[
+        count,
+        hasFavorite && "with a favorite",
+        column.name,
+        formatTime(group.start, timeZone),
+      ]
+        .filter(Boolean)
+        .join(", ")}
       onPress={() =>
         router.push({
           pathname: "/calendar/hour",
@@ -101,22 +115,27 @@ function Block({
   top,
   left,
   width,
+  session,
   pulses,
   duration,
   scrollY,
   color,
+  isFavorite,
   label,
   onPress,
   text,
   time,
   people,
 }: Position & {
+  /** Opened by the block, unless there is an `onPress` instead. */
+  session?: Session;
   pulses: boolean;
   duration: number;
   scrollY?: SharedValue<number>;
   color: string;
+  isFavorite: boolean;
   label: string;
-  onPress: () => void;
+  onPress?: () => void;
   text: string;
   time?: string;
   people?: string;
@@ -130,7 +149,11 @@ function Block({
 
   const content = (
     <View
-      style={[styles.content, { paddingVertical: lines < 1 ? 0 : PADDING }]}
+      style={[
+        styles.content,
+        { paddingVertical: lines < 1 ? 0 : PADDING },
+        isFavorite && { paddingRight: 5 + 13 * scale },
+      ]}
     >
       <Text
         maxFontSizeMultiplier={MAX_FONT_SCALE}
@@ -148,8 +171,39 @@ function Block({
           {[time, people].filter(Boolean).join(" · ")}
         </Text>
       ) : null}
+      {isFavorite ? (
+        <View
+          style={[
+            styles.star,
+            { top: lines < 1 ? 1 : PADDING + ((LINE_HEIGHT - 11) / 2) * scale },
+          ]}
+        >
+          <FavoriteStar size={11 * scale} />
+        </View>
+      ) : null}
     </View>
   );
+
+  const surface = (
+    <>
+      <View
+        style={[
+          StyleSheet.absoluteFill,
+          { backgroundColor: color, opacity: 0.25 },
+        ]}
+      />
+      <View style={[styles.bar, { backgroundColor: color }]} />
+      {scrollY ? (
+        <Sticky scrollY={scrollY} top={top} height={height}>
+          {content}
+        </Sticky>
+      ) : (
+        content
+      )}
+    </>
+  );
+  // Opaque, so that hour lines do not run through the text.
+  const style = [styles.block, { backgroundColor: colors.card }];
 
   return (
     <Animated.View
@@ -159,34 +213,26 @@ function Block({
         pulses && styles.pulse,
       ]}
     >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        onPress={onPress}
-        style={({ pressed }) => [
-          styles.block,
-          {
-            // Opaque, so that hour lines do not run through the text.
-            backgroundColor: colors.card,
-            opacity: pressed ? 0.6 : 1,
-          },
-        ]}
-      >
-        <View
-          style={[
-            StyleSheet.absoluteFill,
-            { backgroundColor: color, opacity: 0.25 },
-          ]}
-        />
-        <View style={[styles.bar, { backgroundColor: color }]} />
-        {scrollY ? (
-          <Sticky scrollY={scrollY} top={top} height={height}>
-            {content}
-          </Sticky>
-        ) : (
-          content
-        )}
-      </Pressable>
+      {session ? (
+        <SessionLink
+          session={session}
+          tab="calendar"
+          label={label}
+          style={style}
+        >
+          {surface}
+        </SessionLink>
+      ) : (
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          activeOpacity={0.5}
+          onPress={onPress}
+          style={style}
+        >
+          {surface}
+        </TouchableOpacity>
+      )}
     </Animated.View>
   );
 }
@@ -245,6 +291,7 @@ const styles = StyleSheet.create({
   bar: { width: 3 },
   sticky: { flex: 1, flexDirection: "row", alignSelf: "flex-start" },
   content: { flex: 1, paddingHorizontal: 5 },
+  star: { position: "absolute", right: 4 },
   text: { fontSize: 12, lineHeight: LINE_HEIGHT, fontWeight: "500" },
   detail: { fontSize: 12, lineHeight: LINE_HEIGHT, opacity: 0.7 },
 });
