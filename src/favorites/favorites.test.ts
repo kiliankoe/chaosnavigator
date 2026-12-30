@@ -22,8 +22,8 @@ const togglesArbitrary = fc.array(
   { maxLength: 12 },
 );
 
-test("remembers across restarts which sessions are favorites", () => {
-  fc.assert(
+test("remembers across restarts which sessions are favorites", async () => {
+  await fc.assert(
     fc.property(togglesArbitrary, (toggles) => {
       const storage = storageWith(null);
       const expected = new Set<string>();
