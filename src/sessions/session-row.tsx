@@ -6,9 +6,12 @@ import type { Schedule, Session } from "@/schedule/schedule";
 export function SessionRow({
   session,
   schedule,
+  tab,
 }: {
   session: Session;
   schedule: Schedule;
+  /** The tab whose stack opens the details. */
+  tab: "calendar" | "search";
 }) {
   const { colors } = useTheme();
   const router = useRouter();
@@ -18,7 +21,7 @@ export function SessionRow({
     <Pressable
       accessibilityRole="button"
       onPress={() =>
-        router.push({ pathname: "/calendar/[id]", params: { id: session.id } })
+        router.push({ pathname: `/${tab}/[id]`, params: { id: session.id } })
       }
       style={({ pressed }) => [
         styles.row,

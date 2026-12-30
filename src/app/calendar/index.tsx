@@ -1,15 +1,7 @@
 import SegmentedControl from "@react-native-segmented-control/segmented-control";
-import { Stack, useTheme } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  AppState,
-  Button,
-  FlatList,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { useNavigation } from "expo-router";
+import { useEffect, useRef, useState } from "react";
+import { AppState, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-screens/experimental";
 import {
   CalendarGrid,
@@ -17,41 +9,39 @@ import {
 } from "@/calendar/calendar-grid";
 import { dayAt, openingTime, programStart } from "@/calendar/layout";
 import { now } from "@/clock";
+import { ScheduleLoading } from "@/components/schedule-loading";
 import { formatDay } from "@/schedule/format";
 import type { Schedule } from "@/schedule/schedule";
-import { createSearch } from "@/schedule/search";
 import { useSchedule } from "@/schedule/use-schedule";
-import { SessionRow } from "@/sessions/session-row";
+
+// Expo Router does not export the type of its native tab events.
+type TabNavigation = {
+  addListener(type: "tabPress", listener: () => void): () => void;
+};
 
 const LONG_ABSENCE_MS = 10 * 60_000;
 
 export default function CalendarScreen() {
-  const { schedule, failed, refresh } = useSchedule();
-  const { colors } = useTheme();
+  const { schedule } = useSchedule();
 
-  if (schedule) return <Calendar schedule={schedule} />;
-  return (
-    <View style={styles.center}>
-      {failed ? (
-        <>
-          <Text style={[styles.message, { color: colors.text }]}>
-            The schedule could not be loaded.
-          </Text>
-          <Button title="Try again" onPress={refresh} />
-        </>
-      ) : (
-        <ActivityIndicator />
-      )}
-    </View>
-  );
+  return schedule ? <Calendar schedule={schedule} /> : <ScheduleLoading />;
 }
 
 function Calendar({ schedule }: { schedule: Schedule }) {
   const grid = useRef<CalendarGridHandle>(null);
-  const [query, setQuery] = useState("");
-  const searching = query.trim() !== "";
   const [initialTime] = useState(() => openingTime(schedule, now()));
   const [visibleTime, setVisibleTime] = useState(initialTime);
+
+  const navigation = useNavigation();
+  useEffect(
+    () =>
+      navigation.getParent<TabNavigation>()?.addListener("tabPress", () => {
+        // Still false when the press opens the tab or returns to the calendar.
+        if (!navigation.isFocused()) return;
+        grid.current?.scrollToTime(openingTime(schedule, now()), true);
+      }),
+    [navigation, schedule],
+  );
 
   const day = dayAt(schedule.days, visibleTime);
 
@@ -68,35 +58,12 @@ function Calendar({ schedule }: { schedule: Schedule }) {
     return () => subscription.remove();
   }, [schedule]);
 
+  // The safe area covers the status bar and the tab bar, both at the side on
+  // iPhone Duo.
   return (
-    <>
-      <Stack.SearchBar
-        // The integrated placements do not report closing the search, see
-        // https://github.com/software-mansion/react-native-screens/issues/5075
-        placement="stacked"
-        placeholder="Sessions, people, places"
-        onChangeText={(event) => setQuery(event.nativeEvent.text)}
-        onCancelButtonPress={() => setQuery("")}
-      />
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button
-          icon="clock"
-          accessibilityLabel="Now"
-          onPress={() =>
-            grid.current?.scrollToTime(openingTime(schedule, now()), true)
-          }
-        />
-      </Stack.Toolbar>
-
-      {/* Knows the header and the tab bar, which is at the side on iPhone Duo. */}
-      <SafeAreaView
-        accessibilityElementsHidden={searching}
-        importantForAccessibility={searching ? "no-hide-descendants" : "auto"}
-        edges={{ top: true, left: true, right: true }}
-        style={styles.calendar}
-      >
+    <SafeAreaView edges={{ top: true, left: true }} style={styles.calendar}>
+      <SafeAreaView edges={{ right: true }} style={styles.days}>
         <SegmentedControl
-          style={styles.days}
           values={schedule.days.map(formatDay)}
           selectedIndex={schedule.days.indexOf(day)}
           onChange={(event) => {
@@ -105,52 +72,18 @@ function Calendar({ schedule }: { schedule: Schedule }) {
             grid.current?.scrollToTime(programStart(schedule, next), true);
           }}
         />
-        <CalendarGrid
-          ref={grid}
-          schedule={schedule}
-          initialTime={initialTime}
-          onTimeChange={setVisibleTime}
-        />
       </SafeAreaView>
-      {/* Covers the calendar instead of replacing it, which keeps its position. */}
-      {searching ? <SearchResults schedule={schedule} query={query} /> : null}
-    </>
-  );
-}
-
-function SearchResults({
-  schedule,
-  query,
-}: {
-  schedule: Schedule;
-  query: string;
-}) {
-  const { colors } = useTheme();
-  // Building the index is slow, and the React Compiler does not cache it.
-  const search = useMemo(() => createSearch(schedule), [schedule]);
-
-  return (
-    <FlatList
-      style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]}
-      data={search(query)}
-      keyExtractor={(session) => session.id}
-      renderItem={({ item }) => (
-        <SessionRow session={item} schedule={schedule} />
-      )}
-      contentInsetAdjustmentBehavior="automatic"
-      keyboardDismissMode="on-drag"
-      ListEmptyComponent={
-        <Text style={[styles.message, { color: colors.text }]}>
-          No sessions found.
-        </Text>
-      }
-    />
+      <CalendarGrid
+        ref={grid}
+        schedule={schedule}
+        initialTime={initialTime}
+        onTimeChange={setVisibleTime}
+      />
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8 },
-  message: { textAlign: "center", padding: 24, fontSize: 17, opacity: 0.6 },
   calendar: { flex: 1 },
-  days: { marginHorizontal: 16, marginVertical: 8 },
+  days: { flex: 0, marginHorizontal: 16, marginVertical: 8 },
 });

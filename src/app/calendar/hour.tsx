@@ -1,6 +1,7 @@
 import { Stack, useLocalSearchParams } from "expo-router";
 import { FlatList } from "react-native";
 import { ELSEWHERE, elsewhere, groupByHour } from "@/calendar/layout";
+import { BesideTabBar } from "@/components/beside-tab-bar";
 import { formatTime } from "@/schedule/format";
 import { useSchedule } from "@/schedule/use-schedule";
 import { SessionRow } from "@/sessions/session-row";
@@ -27,14 +28,16 @@ export default function HourScreen() {
           title: `${room?.name ?? "Elsewhere"}, ${formatTime(start, schedule.timeZone)}`,
         }}
       />
-      <FlatList
-        data={hour?.sessions}
-        keyExtractor={(session) => session.id}
-        renderItem={({ item }) => (
-          <SessionRow session={item} schedule={schedule} />
-        )}
-        contentInsetAdjustmentBehavior="automatic"
-      />
+      <BesideTabBar>
+        <FlatList
+          data={hour?.sessions}
+          keyExtractor={(session) => session.id}
+          renderItem={({ item }) => (
+            <SessionRow session={item} schedule={schedule} tab="calendar" />
+          )}
+          contentInsetAdjustmentBehavior="automatic"
+        />
+      </BesideTabBar>
     </>
   );
 }

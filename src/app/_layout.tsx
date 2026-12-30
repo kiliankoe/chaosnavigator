@@ -9,14 +9,15 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={theme}>
       <ScheduleProvider>
-        <NativeTabs>
+        <NativeTabs minimizeBehavior="onScrollDown">
           <NativeTabs.Trigger name="(now)">
             <NativeTabs.Trigger.Icon sf="sparkles" md="bolt" />
             <NativeTabs.Trigger.Label>Now</NativeTabs.Trigger.Label>
           </NativeTabs.Trigger>
-          <NativeTabs.Trigger name="calendar">
+          {/* The calendar scrolls to the current time instead. */}
+          <NativeTabs.Trigger name="calendar" disableScrollToTop>
             <NativeTabs.Trigger.Icon sf="calendar" md="calendar_month" />
-            <NativeTabs.Trigger.Label>Calendar</NativeTabs.Trigger.Label>
+            <NativeTabs.Trigger.Label>Fahrplan</NativeTabs.Trigger.Label>
           </NativeTabs.Trigger>
           <NativeTabs.Trigger name="map">
             <NativeTabs.Trigger.Icon sf="map" md="map" />
@@ -26,9 +27,9 @@ export default function RootLayout() {
             <NativeTabs.Trigger.Icon sf="heart" md="favorite" />
             <NativeTabs.Trigger.Label>Angel</NativeTabs.Trigger.Label>
           </NativeTabs.Trigger>
-          <NativeTabs.Trigger name="more">
-            <NativeTabs.Trigger.Icon sf="ellipsis" md="more_horiz" />
-            <NativeTabs.Trigger.Label>More</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger name="search" role="search">
+            <NativeTabs.Trigger.Icon sf="magnifyingglass" md="search" />
+            <NativeTabs.Trigger.Label>Search</NativeTabs.Trigger.Label>
           </NativeTabs.Trigger>
         </NativeTabs>
       </ScheduleProvider>

@@ -1,16 +1,19 @@
 import { useTheme } from "expo-router";
 import { ScrollView, StyleSheet, Text } from "react-native";
+import { BesideTabBar } from "./beside-tab-bar";
 
 export function Placeholder({ text }: { text: string }) {
   const { colors } = useTheme();
 
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={styles.content}
-    >
-      <Text style={[styles.text, { color: colors.text }]}>{text}</Text>
-    </ScrollView>
+    <BesideTabBar>
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={styles.content}
+      >
+        <Text style={[styles.text, { color: colors.text }]}>{text}</Text>
+      </ScrollView>
+    </BesideTabBar>
   );
 }
 

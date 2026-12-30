@@ -15,6 +15,8 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
 } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ScrollViewMarker } from "react-native-screens/experimental";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { useNow } from "@/clock";
 import { formatTime } from "@/schedule/format";
@@ -109,6 +111,14 @@ export function CalendarGrid({
   const offsetFor = (time: number) =>
     Math.max(0, pointsFor(time - start, scale) - pointsFor(HOUR_MS, scale));
   const [initialOffset] = useState(() => ({ x: 0, y: offsetFor(initialTime) }));
+
+  const insets = useSafeAreaInsets();
+  // A notch in landscape takes the same space on both sides, a tab bar only on
+  // one. iOS then keeps the space of a closed search field in the bottom inset.
+  const tabBar =
+    insets.right > insets.left
+      ? { right: insets.right, bottom: 0 }
+      : { right: insets.right, bottom: insets.bottom };
 
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const scrollX = useSharedValue(initialOffset.x);
@@ -212,112 +222,123 @@ export function CalendarGrid({
         </Animated.View>
       </View>
 
-      {/* Only iOS scrolls a single view along both axes. */}
-      <Animated.ScrollView
-        ref={scrollRef}
-        contentOffset={initialOffset}
-        // A tap on the status bar would lead to the morning of day 1.
-        scrollsToTop={false}
-        onScroll={onScroll}
-        contentContainerStyle={{ width: timeWidth + width, height }}
-      >
-        {hours.map((hour) => (
-          <View
-            key={hour}
-            style={[
-              styles.hourLine,
-              {
-                top: pointsFor(hour - start, scale),
-                backgroundColor: colors.border,
-              },
-            ]}
-          />
-        ))}
-
-        <View style={[styles.columns, { left: timeWidth }]}>
-          {columns.map(({ id, name, placed, groups }, index) =>
-            isVisibleColumn(index) ? (
-              <Fragment key={id}>
-                {placed
-                  .filter(({ entry }) => isVisibleTime(entry))
-                  .map(({ entry, lane, lanes }) => (
-                    <SessionBlock
-                      key={entry.id}
-                      session={entry}
-                      room={name}
-                      timeZone={schedule.timeZone}
-                      scrollY={scrollY}
-                      top={pointsFor(entry.start - start, scale)}
-                      left={index * columnWidth + (lane * columnWidth) / lanes}
-                      width={columnWidth / lanes}
-                    />
-                  ))}
-                {groups
-                  .filter((group) =>
-                    isVisibleTime({
-                      start: group.start,
-                      end: group.start + HOUR_MS,
-                    }),
-                  )
-                  .map((group) => (
-                    <HourBlock
-                      key={group.start}
-                      group={group}
-                      column={{ id, name }}
-                      timeZone={schedule.timeZone}
-                      top={pointsFor(group.start - start, scale)}
-                      left={index * columnWidth}
-                      width={columnWidth}
-                    />
-                  ))}
-              </Fragment>
-            ) : null,
-          )}
-        </View>
-
-        {isNowVisible ? (
-          <View
-            pointerEvents="none"
-            style={[styles.nowLine, { top: pointsFor(now - start, scale) }]}
-          />
-        ) : null}
-
-        <Animated.View
-          style={[
-            { width: timeWidth, height, backgroundColor: colors.background },
-            timesStyle,
-          ]}
+      {/* The tab bar only finds the scroll view by itself if it comes first. */}
+      <ScrollViewMarker style={styles.grid}>
+        <Animated.ScrollView
+          // Only iOS scrolls a single view along both axes.
+          ref={scrollRef}
+          contentOffset={initialOffset}
+          // A tap on the status bar would lead to the morning of day 1.
+          scrollsToTop={false}
+          onScroll={onScroll}
+          // The content runs below the tab bar, but can be scrolled clear of it.
+          contentInsetAdjustmentBehavior="never"
+          automaticallyAdjustsScrollIndicatorInsets={false}
+          contentInset={tabBar}
+          scrollIndicatorInsets={{ bottom: tabBar.bottom }}
+          contentContainerStyle={{ width: timeWidth + width, height }}
         >
-          {hours.slice(1).map((hour) => (
-            <Text
-              maxFontSizeMultiplier={MAX_FONT_SCALE}
+          {hours.map((hour) => (
+            <View
               key={hour}
               style={[
-                styles.time,
+                styles.hourLine,
                 {
-                  color: colors.text,
-                  top: pointsFor(hour - start, scale) - 8 * scale,
+                  top: pointsFor(hour - start, scale),
+                  backgroundColor: colors.border,
                 },
               ]}
-            >
-              {formatTime(hour, schedule.timeZone)}
-            </Text>
+            />
           ))}
+
+          <View style={[styles.columns, { left: timeWidth }]}>
+            {columns.map(({ id, name, placed, groups }, index) =>
+              isVisibleColumn(index) ? (
+                <Fragment key={id}>
+                  {placed
+                    .filter(({ entry }) => isVisibleTime(entry))
+                    .map(({ entry, lane, lanes }) => (
+                      <SessionBlock
+                        key={entry.id}
+                        session={entry}
+                        room={name}
+                        timeZone={schedule.timeZone}
+                        scrollY={scrollY}
+                        top={pointsFor(entry.start - start, scale)}
+                        left={
+                          index * columnWidth + (lane * columnWidth) / lanes
+                        }
+                        width={columnWidth / lanes}
+                      />
+                    ))}
+                  {groups
+                    .filter((group) =>
+                      isVisibleTime({
+                        start: group.start,
+                        end: group.start + HOUR_MS,
+                      }),
+                    )
+                    .map((group) => (
+                      <HourBlock
+                        key={group.start}
+                        group={group}
+                        column={{ id, name }}
+                        timeZone={schedule.timeZone}
+                        top={pointsFor(group.start - start, scale)}
+                        left={index * columnWidth}
+                        width={columnWidth}
+                      />
+                    ))}
+                </Fragment>
+              ) : null,
+            )}
+          </View>
+
           {isNowVisible ? (
-            <Text
-              maxFontSizeMultiplier={MAX_FONT_SCALE}
-              style={[
-                styles.nowTime,
-                {
-                  top: pointsFor(now - start, scale) - (NOW_HEIGHT * scale) / 2,
-                },
-              ]}
-            >
-              {formatTime(now, schedule.timeZone)}
-            </Text>
+            <View
+              pointerEvents="none"
+              style={[styles.nowLine, { top: pointsFor(now - start, scale) }]}
+            />
           ) : null}
-        </Animated.View>
-      </Animated.ScrollView>
+
+          <Animated.View
+            style={[
+              { width: timeWidth, height, backgroundColor: colors.background },
+              timesStyle,
+            ]}
+          >
+            {hours.slice(1).map((hour) => (
+              <Text
+                maxFontSizeMultiplier={MAX_FONT_SCALE}
+                key={hour}
+                style={[
+                  styles.time,
+                  {
+                    color: colors.text,
+                    top: pointsFor(hour - start, scale) - 8 * scale,
+                  },
+                ]}
+              >
+                {formatTime(hour, schedule.timeZone)}
+              </Text>
+            ))}
+            {isNowVisible ? (
+              <Text
+                maxFontSizeMultiplier={MAX_FONT_SCALE}
+                style={[
+                  styles.nowTime,
+                  {
+                    top:
+                      pointsFor(now - start, scale) - (NOW_HEIGHT * scale) / 2,
+                  },
+                ]}
+              >
+                {formatTime(now, schedule.timeZone)}
+              </Text>
+            ) : null}
+          </Animated.View>
+        </Animated.ScrollView>
+      </ScrollViewMarker>
     </View>
   );
 }
