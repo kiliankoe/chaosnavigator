@@ -48,7 +48,7 @@ export default function HourScreen() {
             />
           )}
           renderSectionHeader={({ section }) => (
-            <SectionTitle>{section.title}</SectionTitle>
+            <SectionTitle title={section.title} />
           )}
           stickySectionHeadersEnabled={false}
           contentInsetAdjustmentBehavior="automatic"

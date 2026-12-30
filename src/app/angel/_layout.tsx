@@ -7,6 +7,8 @@ export default function AngelLayout() {
         name="index"
         options={{ title: "Angel", headerLargeTitleEnabled: true }}
       />
+      <Stack.Screen name="news/index" options={{ title: "Angel news" }} />
+      <Stack.Screen name="news/[id]" options={{ title: "" }} />
       <Stack.Screen name="shift/[id]" options={{ title: "" }} />
     </Stack>
   );

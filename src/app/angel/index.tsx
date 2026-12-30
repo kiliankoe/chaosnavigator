@@ -1,15 +1,13 @@
-import { Stack, useTheme } from "expo-router";
-import { useState } from "react";
-import {
-  Alert,
-  RefreshControl,
-  SectionList,
-  StyleSheet,
-  Text,
-} from "react-native";
+import { Stack, useRouter, useTheme } from "expo-router";
+import { SectionList, StyleSheet, Text } from "react-native";
+import { confirmDisconnect } from "@/angel/confirm-disconnect";
 import { ConnectForm } from "@/angel/connect-form";
+import { NewsRow } from "@/angel/news-row";
+import { ProblemText } from "@/angel/problem-text";
+import { useUnread } from "@/angel/read-news";
 import { ShiftRow } from "@/angel/shift-row";
-import { angel, useAngel } from "@/angel/use-angel";
+import { useAngel } from "@/angel/use-angel";
+import { usePullToRefresh } from "@/angel/use-pull-to-refresh";
 import { agenda } from "@/calendar/agenda";
 import { useNow } from "@/clock";
 import { BesideTabBar } from "@/components/beside-tab-bar";
@@ -32,9 +30,12 @@ export default function AngelScreen() {
 
 function Shifts({ schedule }: { schedule: Schedule }) {
   const { colors } = useTheme();
-  const { shifts, problem } = useAngel();
+  const { shifts, news } = useAngel();
+  const latest = news?.[0];
+  const unreadCount = useUnread(news ?? []).length;
   const now = useNow();
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const router = useRouter();
+  const refreshControl = usePullToRefresh("shifts");
 
   const sections = agenda(schedule.days, shifts ?? [], now).map(
     ({ day, data }) => ({
@@ -67,28 +68,29 @@ function Shifts({ schedule }: { schedule: Schedule }) {
           />
         )}
         renderSectionHeader={({ section }) => (
-          <SectionTitle>{section.title}</SectionTitle>
+          <SectionTitle title={section.title} />
         )}
         stickySectionHeadersEnabled={false}
         contentInsetAdjustmentBehavior="automatic"
-        refreshControl={
-          <RefreshControl
-            refreshing={isRefreshing}
-            onRefresh={async () => {
-              setIsRefreshing(true);
-              await angel.refresh();
-              setIsRefreshing(false);
-            }}
-          />
-        }
+        refreshControl={refreshControl}
         ListHeaderComponent={
-          problem ? (
-            <Text style={[styles.problem, { color: colors.notification }]}>
-              {problem === "rejected"
-                ? "The Engelsystem no longer accepts your API key. Disconnect, then connect with the new one."
-                : "Your shifts could not be updated."}
-            </Text>
-          ) : undefined
+          <>
+            <ProblemText shown="shifts" />
+            {latest ? (
+              <>
+                <SectionTitle title="Latest news" />
+                <NewsRow news={latest} schedule={schedule} tab="angel" />
+                <Text
+                  accessibilityRole="link"
+                  onPress={() => router.push("/angel/news")}
+                  style={[styles.allNews, { color: colors.primary }]}
+                >
+                  Show all news
+                  {unreadCount > 0 ? ` (${unreadCount} unread)` : null}
+                </Text>
+              </>
+            ) : null}
+          </>
         }
         ListEmptyComponent={
           shifts ? (
@@ -99,29 +101,6 @@ function Shifts({ schedule }: { schedule: Schedule }) {
         }
       />
     </BesideTabBar>
-  );
-}
-
-function confirmDisconnect() {
-  Alert.alert(
-    "Disconnect from Engelsystem?",
-    "Your shifts are removed from this app. You stay signed up for them.",
-    [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Disconnect",
-        style: "destructive",
-        onPress: () =>
-          angel
-            .disconnect()
-            .catch(() =>
-              Alert.alert(
-                "Your data could not be removed",
-                "Restart the app and disconnect again.",
-              ),
-            ),
-      },
-    ],
   );
 }
 
@@ -140,6 +119,6 @@ const MENU = [
 ] as const;
 
 const styles = StyleSheet.create({
-  problem: { marginHorizontal: 16, marginTop: 8, fontSize: 15 },
+  allNews: { marginHorizontal: 16, paddingVertical: 12, fontSize: 17 },
   empty: { padding: 24, textAlign: "center", fontSize: 17, opacity: 0.6 },
 });

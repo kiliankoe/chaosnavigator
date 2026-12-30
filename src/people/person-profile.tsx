@@ -57,9 +57,9 @@ export function PersonProfile({ tab }: { tab: Tab }) {
                 </View>
               ) : null}
             </View>
-            <SectionTitle>
-              {sessions.length === 1 ? "Session" : "Sessions"}
-            </SectionTitle>
+            <SectionTitle
+              title={sessions.length === 1 ? "Session" : "Sessions"}
+            />
           </>
         }
       />

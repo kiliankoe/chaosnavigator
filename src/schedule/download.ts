@@ -6,8 +6,12 @@ export type Storage = {
   write(stored: Stored): Promise<void>;
 };
 
-/** Reads a document, and throws when it is unusable. */
-export type Parse<T> = (document: unknown) => T;
+/** Reads the body of a download, and throws when it is unusable. */
+export type Parse<T> = (body: string) => T;
+
+export function fromJson<T>(parse: (document: unknown) => T): Parse<T> {
+  return (body) => parse(JSON.parse(body));
+}
 
 export type Version<T> = { etag: string | null; content: T };
 
@@ -19,7 +23,7 @@ export async function loadStored<T>(
   try {
     const stored = await storage.read();
     if (!stored) return null;
-    return { etag: stored.etag, content: parse(JSON.parse(stored.body)) };
+    return { etag: stored.etag, content: parse(stored.body) };
   } catch {
     return null;
   }
@@ -55,7 +59,7 @@ export async function download<T>(
     const body = await response.text();
     const update = {
       etag: response.headers.get("ETag"),
-      content: parse(JSON.parse(body)),
+      content: parse(body),
     };
     // Without space to store it, the content is still worth showing.
     await storage.write({ etag: update.etag, body }).catch(() => undefined);

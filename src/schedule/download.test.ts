@@ -1,7 +1,15 @@
 import { expect, onTestFinished, test, vi } from "vitest";
-import { download, loadStored, type Storage, type Stored } from "./download";
+import {
+  download,
+  fromJson,
+  loadStored,
+  type Storage,
+  type Stored,
+} from "./download";
 import { sampleDocument } from "./sample";
 import { parseSchedule } from "./schedule";
+
+const parse = fromJson(parseSchedule);
 
 const url = "https://example.org/schedule.json";
 
@@ -44,14 +52,14 @@ test.each([
     url,
     stored?.etag ?? null,
     storage,
-    parseSchedule,
+    parse,
     serverWith(version("new")),
   );
 
   expect(update?.etag).toBe(version("new").etag);
   expect(update?.content.title).toBe("new");
   expect(storage.stored).toEqual(version("new"));
-  expect(await loadStored(storage, parseSchedule)).toEqual(update);
+  expect(await loadStored(storage, parse)).toEqual(update);
 });
 
 test("returns null when the schedule did not change", async () => {
@@ -62,7 +70,7 @@ test("returns null when the schedule did not change", async () => {
       url,
       version("old").etag,
       storage,
-      parseSchedule,
+      parse,
       serverWith(version("old")),
     ),
   ).toBeNull();
@@ -83,20 +91,20 @@ test.each([
   const storage = storageWith(version("old"));
 
   await expect(
-    download(url, version("old").etag, storage, parseSchedule, fetch),
+    download(url, version("old").etag, storage, parse, fetch),
   ).rejects.toThrow();
-  expect((await loadStored(storage, parseSchedule))?.content.title).toBe("old");
+  expect((await loadStored(storage, parse))?.content.title).toBe("old");
 });
 
 test("has no stored schedule before the first download", async () => {
-  expect(await loadStored(storageWith(null), parseSchedule)).toBeNull();
+  expect(await loadStored(storageWith(null), parse)).toBeNull();
 });
 
 test.each(["{", "{}"])(
   "loads nothing when the stored version is unreadable: %s",
   async (body) => {
     expect(
-      await loadStored(storageWith({ etag: null, body }), parseSchedule),
+      await loadStored(storageWith({ etag: null, body }), parse),
     ).toBeNull();
   },
 );
@@ -111,13 +119,13 @@ const brokenStorage: Storage = {
 };
 
 test("works without a usable storage", async () => {
-  expect(await loadStored(brokenStorage, parseSchedule)).toBeNull();
+  expect(await loadStored(brokenStorage, parse)).toBeNull();
 
   const update = await download(
     url,
     null,
     brokenStorage,
-    parseSchedule,
+    parse,
     serverWith(version("new")),
   );
   expect(update?.content.title).toBe("new");
@@ -133,7 +141,7 @@ test("gives up on a server that never answers", async () => {
       init?.signal?.addEventListener("abort", () => reject(new Error("abort")));
     });
 
-  const refresh = download(url, null, storageWith(null), parseSchedule, silent);
+  const refresh = download(url, null, storageWith(null), parse, silent);
   const outcome = expect(refresh).rejects.toThrow();
   await vi.advanceTimersByTimeAsync(5 * 60_000);
   await outcome;

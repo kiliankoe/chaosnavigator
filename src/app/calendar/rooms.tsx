@@ -57,7 +57,7 @@ export default function RoomsScreen() {
           </Text>
         }
         renderSectionHeader={({ section }) => (
-          <SectionTitle>{section.title}</SectionTitle>
+          <SectionTitle title={section.title} />
         )}
         renderItem={({ item }) => <RoomRow id={item.id} name={item.name} />}
       />

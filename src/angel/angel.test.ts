@@ -2,14 +2,28 @@ import { expect, test, vi } from "vitest";
 import type { Stored } from "@/schedule/download";
 import { type AngelState, createAngel } from "./angel";
 
-const url = "https://engel.example.org/shifts-json-export";
+const urls = {
+  shifts: "https://engel.example.org/shifts-json-export",
+  news: "https://engel.example.org/atom",
+};
+type Name = keyof typeof urls;
 const key = "fake-key";
 
 /** What stays on the device when the app restarts. */
 function emptyDevice() {
+  const stored: Record<Name, Stored | null> = { shifts: null, news: null };
+  const storageOf = (name: Name) => ({
+    read: async () => stored[name],
+    write: async (next: Stored) => {
+      stored[name] = next;
+    },
+    remove: async () => {
+      stored[name] = null;
+    },
+  });
   const device = {
     key: null as string | null,
-    stored: null as Stored | null,
+    stored,
     keys: {
       read: async () => device.key,
       write: async (next: string) => {
@@ -19,15 +33,7 @@ function emptyDevice() {
         device.key = null;
       },
     },
-    storage: {
-      read: async () => device.stored,
-      write: async (next: Stored) => {
-        device.stored = next;
-      },
-      remove: async () => {
-        device.stored = null;
-      },
-    },
+    storages: { shifts: storageOf("shifts"), news: storageOf("news") },
   };
   return device;
 }
@@ -50,30 +56,59 @@ function exportOf(title: string) {
   ]);
 }
 
-/** Knows a single key and only accepts it as a header at the exact address. */
+function feedOf(title: string) {
+  return `<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+    <id>https://engel.example.org/</id>
+    <title>Engelsystem</title>
+    <updated>2026-12-29T14:43:29+01:00</updated>
+    <entry>
+            <title>${title}</title>
+            <id>urn:uuid:1</id>
+            <link href="https://engel.example.org/news/1"/>
+            <updated>2026-12-29T14:43:29+01:00</updated>
+            <published>2026-12-29T13:44:22+01:00</published>
+            <author>
+                <name>nina</name>
+            </author>
+            <content type="html">
+                Text
+            </content>
+    </entry>
+</feed>`;
+}
+
+const bodyOf = { shifts: exportOf, news: feedOf };
+
+type Answer = () => Promise<Response>;
+
+/** Knows a single key and only accepts it as a header at the exact addresses. */
 function engelsystem() {
   const server = {
-    title: "first",
+    titles: { shifts: "first", news: "first" },
     requests: 0,
-    /** Replaces the regular answer. */
-    override: null as (() => Promise<Response>) | null,
+    /** Replace the regular answers. */
+    overrides: { shifts: null, news: null } as Record<Name, Answer | null>,
   };
   const respond: typeof fetch = async (input, init) => {
     server.requests += 1;
-    if (server.override) return server.override();
     const request = new Request(input, init);
-    const { url: address, headers } = request;
-    if (address !== url) return new Response(null, { status: 404 });
+    const { url, headers } = request;
+    const name = (["shifts", "news"] as const).find((it) => urls[it] === url);
+    if (!name) return new Response(null, { status: 404 });
+    const override = server.overrides[name];
+    if (override) return override();
     // The key must not reach other hosts, nor stay on the device, nor a session.
     expect(headers.get("Cache-Control")).toBe("no-store");
     expect(request).toMatchObject({ redirect: "error", credentials: "omit" });
     if (headers.get("x-api-key") !== key) {
       return new Response("[]", { status: 403 });
     }
-    const etag = `"${server.title}"`;
+    const title = server.titles[name];
+    const etag = `"${title}"`;
     return headers.get("If-None-Match") === etag
       ? new Response(null, { status: 304 })
-      : new Response(exportOf(server.title), { headers: { ETag: etag } });
+      : new Response(bodyOf[name](title), { headers: { ETag: etag } });
   };
   return { server, respond };
 }
@@ -83,9 +118,9 @@ function setUp() {
   const { server, respond } = engelsystem();
   const start = () =>
     createAngel({
-      url,
+      urls,
       keys: device.keys,
-      storage: device.storage,
+      storages: device.storages,
       fetch: respond,
     });
   return { device, server, start };
@@ -96,14 +131,29 @@ async function connected() {
   const angel = context.start();
   await angel.load();
   expect(await angel.connect(key)).toBeNull();
+  await newsArrived(angel);
   return { ...context, angel };
 }
 
-const titles = ({ shifts }: AngelState) => shifts?.map(({ title }) => title);
+/** Connecting does not wait for the news. */
+const newsArrived = (angel: ReturnType<typeof createAngel>) =>
+  vi.waitFor(() => expect(angel.current().news).not.toBeNull());
 
-const disconnectedState = { connected: false, shifts: null, problem: null };
+const titles = ({ shifts, news }: AngelState) => ({
+  shifts: shifts?.map(({ title }) => title),
+  news: news?.map(({ title }) => title),
+});
 
-test("connects and has the shifts offline after a restart", async () => {
+const disconnectedState = {
+  connected: false,
+  shifts: null,
+  news: null,
+  problem: null,
+  newsFailed: false,
+};
+const nothingStored = { key: null, stored: { shifts: null, news: null } };
+
+test("connects and has the shifts and news offline after a restart", async () => {
   const { server, start } = setUp();
   const angel = start();
   expect(angel.current()).toEqual({ ...disconnectedState, connected: null });
@@ -114,8 +164,16 @@ test("connects and has the shifts offline after a restart", async () => {
   expect(server.requests).toBe(0);
 
   expect(await angel.connect(key)).toBeNull();
-  expect(angel.current()).toMatchObject({ connected: true, problem: null });
-  expect(titles(angel.current())).toEqual(["first"]);
+  await newsArrived(angel);
+  expect(angel.current()).toMatchObject({
+    connected: true,
+    problem: null,
+    newsFailed: false,
+  });
+  expect(titles(angel.current())).toEqual({
+    shifts: ["first"],
+    news: ["first"],
+  });
 
   const requests = server.requests;
   const restarted = start();
@@ -133,12 +191,12 @@ const failures = [
   [
     "rejected",
     "the key is not valid",
-    async () => new Response(exportOf("no"), { status: 403 }),
+    async (body: string) => new Response(body, { status: 403 }),
   ],
   [
     "failed",
     "the server reports an error",
-    async () => new Response(exportOf("no"), { status: 500 }),
+    async (body: string) => new Response(body, { status: 500 }),
   ],
   ["failed", "the network is down", offline],
 ] as const;
@@ -150,94 +208,157 @@ test.each(failures)(
     const angel = start();
     await angel.load();
 
-    server.override = answer;
+    server.overrides.shifts = () => answer(exportOf("no"));
     expect(await angel.connect(key)).toBe(problem);
 
     expect(angel.current()).toEqual(disconnectedState);
-    expect(device).toMatchObject({ key: null, stored: null });
+    expect(device).toMatchObject(nothingStored);
   },
 );
 
 test.each(failures)(
-  "keeps the shifts when a refresh is %s because %s, until one succeeds",
+  "keeps the shifts and updates the news when a refresh is %s because %s, until one succeeds",
   async (problem, _, answer) => {
     const { angel, server } = await connected();
     const { shifts } = angel.current();
 
-    server.override = answer;
+    server.overrides.shifts = () => answer(exportOf("no"));
+    server.titles.news = "second";
     await angel.refresh();
-    expect(angel.current()).toEqual({ connected: true, shifts, problem });
+    const { news } = angel.current();
+    expect(titles(angel.current()).news).toEqual(["second"]);
+    const state = { connected: true, shifts, news, newsFailed: false };
+    expect(angel.current()).toEqual({ ...state, problem });
 
     // The server answers that nothing changed, which is a success, too.
-    server.override = null;
+    server.overrides.shifts = null;
     await angel.refresh();
-    expect(angel.current()).toEqual({ connected: true, shifts, problem: null });
+    expect(angel.current()).toEqual({ ...state, problem: null });
 
-    server.title = "second";
+    server.titles.shifts = "second";
     await angel.refresh();
-    expect(titles(angel.current())).toEqual(["second"]);
+    expect(titles(angel.current()).shifts).toEqual(["second"]);
   },
 );
 
+test("does not take the key for invalid when only the news are refused", async () => {
+  const { angel, server } = await connected();
+  const { news } = angel.current();
+
+  server.overrides.news = async () =>
+    new Response(feedOf("no"), { status: 403 });
+  server.titles.shifts = "second";
+  await angel.refresh();
+  const { shifts } = angel.current();
+  expect(titles(angel.current()).shifts).toEqual(["second"]);
+  const state = { connected: true, shifts, news, problem: null };
+  expect(angel.current()).toEqual({ ...state, newsFailed: true });
+
+  server.overrides.news = null;
+  await angel.refresh();
+  expect(angel.current()).toEqual({ ...state, newsFailed: false });
+});
+
 /** Holds back answers until the returned functions are called. */
-function heldBack(server: ReturnType<typeof engelsystem>["server"]) {
+function heldBack(
+  server: ReturnType<typeof engelsystem>["server"],
+  name: Name,
+) {
   const answers: ((response: Response) => void)[] = [];
-  server.override = () => new Promise((respond) => answers.push(respond));
+  server.overrides[name] = () =>
+    new Promise((respond) => answers.push(respond));
   return answers;
 }
 
+test("connects without waiting for the news or needing them", async () => {
+  const { server, start } = setUp();
+  const answers = heldBack(server, "news");
+  const angel = start();
+  await angel.load();
+
+  expect(await angel.connect(key)).toBeNull();
+  const state = angel.current();
+  expect(titles(state).shifts).toEqual(["first"]);
+  expect(state).toMatchObject({ news: null, newsFailed: false });
+
+  await vi.waitFor(() => expect(answers).toHaveLength(1));
+  answers[0]?.(new Response(null, { status: 403 }));
+  await vi.waitFor(() =>
+    expect(angel.current()).toEqual({ ...state, newsFailed: true }),
+  );
+});
+
+test("waits only for the document that is asked for", async () => {
+  const { angel, server } = await connected();
+  heldBack(server, "news");
+  server.titles.shifts = "second";
+
+  await angel.refresh("shifts");
+  expect(titles(angel.current()).shifts).toEqual(["second"]);
+});
+
 test("forgets everything on disconnect, even during a running refresh", async () => {
   const { angel, device, server } = await connected();
-  const answers = heldBack(server);
+  const shifts = heldBack(server, "shifts");
+  const news = heldBack(server, "news");
 
   const running = angel.refresh();
-  await vi.waitFor(() => expect(answers).toHaveLength(1));
+  await vi.waitFor(() => expect([...shifts, ...news]).toHaveLength(2));
   await angel.disconnect();
-  answers[0]?.(new Response(exportOf("late")));
+  shifts[0]?.(new Response(exportOf("late")));
+  news[0]?.(new Response(feedOf("late")));
   await running;
 
   expect(angel.current()).toEqual(disconnectedState);
-  expect(device).toMatchObject({ key: null, stored: null });
+  expect(device).toMatchObject(nothingStored);
 });
 
-test("removes the shifts even if the key cannot be removed", async () => {
+test("removes the shifts and news even if the key cannot be removed", async () => {
   const { angel, device } = await connected();
   device.keys.remove = async () => {
     throw new Error("keychain");
   };
 
   await expect(angel.disconnect()).rejects.toThrow("keychain");
-  expect(device.stored).toBeNull();
+  expect(device.stored).toEqual(nothingStored.stored);
 });
 
 test("tries again when a refresh fails that was requested twice", async () => {
   const { angel, server } = await connected();
-  const answers = heldBack(server);
+  const answers = heldBack(server, "shifts");
 
   const first = angel.refresh();
   await vi.waitFor(() => expect(answers).toHaveLength(1));
   const second = angel.refresh();
-  server.override = null;
-  server.title = "second";
+  server.overrides.shifts = null;
+  server.titles.shifts = "second";
   answers[0]?.(new Response(null, { status: 500 }));
   await Promise.all([first, second]);
 
   expect(angel.current().problem).toBeNull();
-  expect(titles(angel.current())).toEqual(["second"]);
+  expect(titles(angel.current()).shifts).toEqual(["second"]);
 });
 
-test("refreshes a new connection while a request of the old one hangs", async () => {
+test("refreshes a new connection while requests of the old one hang", async () => {
   const { angel, server } = await connected();
-  const answers = heldBack(server);
-  angel.refresh();
-  await vi.waitFor(() => expect(answers).toHaveLength(1));
+  const shifts = heldBack(server, "shifts");
+  const news = heldBack(server, "news");
+  const old = angel.refresh();
+  await vi.waitFor(() => expect([...shifts, ...news]).toHaveLength(2));
 
   await angel.disconnect();
-  server.override = null;
+  server.overrides = { shifts: null, news: null };
   await angel.connect(key);
-  server.title = "second";
+  await newsArrived(angel);
+  server.titles = { shifts: "second", news: "second" };
   await angel.refresh();
-  expect(titles(angel.current())).toEqual(["second"]);
+  const second = { shifts: ["second"], news: ["second"] };
+  expect(titles(angel.current())).toEqual(second);
+
+  shifts[0]?.(new Response(exportOf("late")));
+  news[0]?.(new Response(feedOf("late")));
+  await old;
+  expect(titles(angel.current())).toEqual(second);
 });
 
 test("gives subscribers a new state for a change", async () => {
@@ -249,7 +370,7 @@ test("gives subscribers a new state for a change", async () => {
   const before = angel.current();
   expect(angel.current()).toBe(before);
 
-  server.title = "second";
+  server.titles.shifts = "second";
   await angel.refresh();
   // React skips the update if the object stays the same.
   expect(angel.current()).not.toBe(before);

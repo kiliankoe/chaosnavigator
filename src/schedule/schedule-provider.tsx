@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useEffect } from "react";
 import { useOnReturn } from "@/components/use-on-return";
 import config from "@/config/config.json";
+import { fromJson } from "./download";
 import { parseProfiles } from "./profiles";
 import { parseSchedule } from "./schedule";
 import { fileStorage } from "./storage";
@@ -9,6 +10,8 @@ import { ScheduleContext } from "./use-schedule";
 
 const scheduleStorage = fileStorage("schedule.txt");
 const profileStorage = fileStorage("profiles.txt");
+const readSchedule = fromJson(parseSchedule);
+const readProfiles = fromJson(parseProfiles);
 
 export function ScheduleProvider({ children }: { children: ReactNode }) {
   const {
@@ -16,12 +19,12 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     failed,
     load: loadSchedule,
     refresh: refreshSchedule,
-  } = useDownload(config.scheduleUrl, scheduleStorage, parseSchedule);
+  } = useDownload(config.scheduleUrl, scheduleStorage, readSchedule);
   const {
     content: profiles,
     load: loadProfiles,
     refresh: refreshProfiles,
-  } = useDownload(config.profilesUrl, profileStorage, parseProfiles);
+  } = useDownload(config.profilesUrl, profileStorage, readProfiles);
 
   const refresh = useCallback(async () => {
     // One after the other, so that the schedule gets all of a slow network.

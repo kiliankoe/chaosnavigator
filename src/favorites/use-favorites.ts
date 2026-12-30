@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from "react";
-import { createFavorites } from "./favorites";
-import { favoriteStorage } from "./storage";
+import { idStorage } from "@/stored-ids/storage";
+import { createStoredIds } from "@/stored-ids/stored-ids";
 
-const favorites = createFavorites(favoriteStorage);
+const favorites = createStoredIds(idStorage("favorites"));
 
 export const toggleFavorite = favorites.toggle;
 

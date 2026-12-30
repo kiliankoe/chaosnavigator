@@ -12,13 +12,19 @@ const OPTIONS = {
 };
 
 export const angel = createAngel({
-  url: `${config.engelsystemUrl}/shifts-json-export`,
+  urls: {
+    shifts: `${config.engelsystemUrl}/shifts-json-export`,
+    news: `${config.engelsystemUrl}/atom`,
+  },
   keys: {
     read: () => SecureStore.getItemAsync(KEY),
     write: (key) => SecureStore.setItemAsync(KEY, key, OPTIONS),
     remove: () => SecureStore.deleteItemAsync(KEY),
   },
-  storage: fileStorage("shifts.txt"),
+  storages: {
+    shifts: fileStorage("shifts.txt"),
+    news: fileStorage("news.txt"),
+  },
   fetch: (...request) => fetch(...request),
 });
 
@@ -26,10 +32,10 @@ export function useAngel() {
   return useSyncExternalStore(angel.subscribe, angel.current);
 }
 
-/** Keeps the shifts up to date. For the root of the app. */
+/** Keeps shifts and news up to date. For the root of the app. */
 export function useAngelUpdates() {
   useEffect(() => {
-    angel.load().then(angel.refresh);
+    angel.load().then(() => angel.refresh());
   }, []);
   useOnReturn(angel.refresh);
 }

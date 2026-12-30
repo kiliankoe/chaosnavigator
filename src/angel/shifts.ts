@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { listOf } from "@/schedule/lists";
+import { time } from "./time";
 
 export type Shift = {
   id: string;
@@ -17,10 +18,6 @@ export type Shift = {
   mapUrl: string | null;
   url: string;
 };
-
-const time = z.iso
-  .datetime({ offset: true })
-  .transform((iso) => Date.parse(iso));
 
 // The export has more fields, but only promises to keep these.
 const shiftSchema = z

@@ -61,7 +61,7 @@ export default function PlanScreen() {
           )
         }
         renderSectionHeader={({ section }) => (
-          <SectionTitle>{section.title}</SectionTitle>
+          <SectionTitle title={section.title} />
         )}
         stickySectionHeadersEnabled={false}
         contentInsetAdjustmentBehavior="automatic"

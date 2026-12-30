@@ -1,7 +1,7 @@
 import { useTheme } from "expo-router";
 import { StyleSheet, Text } from "react-native";
 
-export function SectionTitle({ children }: { children: string }) {
+export function SectionTitle({ title }: { title: string }) {
   const { colors } = useTheme();
 
   return (
@@ -9,7 +9,7 @@ export function SectionTitle({ children }: { children: string }) {
       accessibilityRole="header"
       style={[styles.title, { color: colors.text }]}
     >
-      {children}
+      {title}
     </Text>
   );
 }

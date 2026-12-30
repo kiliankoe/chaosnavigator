@@ -1,9 +1,17 @@
 import { expect, test } from "vitest";
-import { formatPeriod } from "./format";
+import { formatMoment, formatPeriod } from "./format";
 import { sampleDocument } from "./sample";
 import { parseSchedule } from "./schedule";
 
 const schedule = parseSchedule(sampleDocument());
+
+test.each([
+  ["2026-12-28T00:19:00+01:00", "Day 2, 00:19"],
+  ["2026-12-03T10:00:00+01:00", "3 December"],
+  ["2027-02-03T10:00:00+01:00", "3 February"],
+])("names the day by its date, but only near the event: %s", (time, text) => {
+  expect(formatMoment(Date.parse(time), schedule)).toBe(text);
+});
 
 test.each([
   [

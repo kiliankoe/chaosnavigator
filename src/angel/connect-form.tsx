@@ -21,7 +21,7 @@ const MESSAGES = {
   failed: "The Engelsystem could not be reached. Please try again.",
 };
 
-/** Asks for the API key, which gives access to the angel's own shifts. */
+/** Asks for the API key, which gives access to the angel's own shifts and the news. */
 export function ConnectForm() {
   const { colors } = useTheme();
   const [input, setInput] = useState("");

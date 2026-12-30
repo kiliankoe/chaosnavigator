@@ -1,9 +1,13 @@
 import {
   download,
+  fromJson,
   loadStored,
+  type Parse,
   type Storage,
   type Stored,
+  type Version,
 } from "@/schedule/download";
+import { type News, parseNews } from "./news";
 import { parseShifts, type Shift } from "./shifts";
 
 export type KeyStore = {
@@ -12,7 +16,7 @@ export type KeyStore = {
   remove(): Promise<void>;
 };
 
-export type ShiftStorage = Storage & { remove(): Promise<void> };
+export type RemovableStorage = Storage & { remove(): Promise<void> };
 
 /** `rejected`: the key is not valid, or not anymore. `failed`: all else. */
 export type Problem = "rejected" | "failed";
@@ -22,8 +26,15 @@ export type AngelState = {
   connected: boolean | null;
   /** Null while not known. */
   shifts: Shift[] | null;
-  /** Why the last download failed. Older shifts may still be available. */
+  /** Null while not known. */
+  news: News[] | null;
+  /**
+   * Why the last download of the shifts failed. Older shifts may still be
+   * available.
+   */
   problem: Problem | null;
+  /** Says nothing about the key, since news need a permission of their own. */
+  newsFailed: boolean;
 };
 
 export type Angel = {
@@ -31,39 +42,48 @@ export type Angel = {
   current(): AngelState;
   /** Returns the function that ends the subscription. */
   subscribe(listener: () => void): () => void;
-  /** Reads the key and the stored shifts, without downloading. */
+  /** Reads the key and what is stored, without downloading. */
   load(): Promise<void>;
-  /** Downloads the shifts if connected. Joins a running refresh. Never rejects. */
-  refresh(): Promise<void>;
+  /**
+   * Downloads all if connected. Joins a running refresh. Resolves when all is
+   * done, or only what is awaited. Never rejects.
+   */
+  refresh(awaited?: "shifts" | "news"): Promise<void>;
   /**
    * For when not connected. Keeps the key only if it works. Resolves to the
-   * problem, if any.
+   * problem, if any, without waiting for the news.
    */
   connect(key: string): Promise<Problem | null>;
-  /** Forgets the key and the shifts. Rejects if one stays on the device. */
+  /** Forgets the key and all content. Rejects if some stays on the device. */
   disconnect(): Promise<void>;
 };
 
-const DISCONNECTED = { connected: false, shifts: null, problem: null };
+const DISCONNECTED: AngelState = {
+  connected: false,
+  shifts: null,
+  news: null,
+  problem: null,
+  newsFailed: false,
+};
 
-/** The connection to the Engelsystem, which lists the angel's own shifts. */
+/** The connection to the Engelsystem: the angel's own shifts, and the news. */
 export function createAngel({
-  url,
+  urls,
   keys,
-  storage,
+  storages,
   fetch,
 }: {
-  url: string;
+  urls: { shifts: string; news: string };
   keys: KeyStore;
-  storage: ShiftStorage;
+  storages: { shifts: RemovableStorage; news: RemovableStorage };
   fetch: typeof globalThis.fetch;
 }): Angel {
-  let state: AngelState = { connected: null, shifts: null, problem: null };
-  let connection: { key: string; etag: string | null } | null = null;
+  let state: AngelState = { ...DISCONNECTED, connected: null };
+  let connection: { key: string } | null = null;
   const listeners = new Set<() => void>();
 
-  const update = (next: AngelState) => {
-    state = next;
+  const update = (change: Partial<AngelState>) => {
+    state = { ...state, ...change };
     for (const listener of listeners) listener();
   };
 
@@ -76,83 +96,143 @@ export function createAngel({
     return result;
   };
 
-  /** Null when the shifts did not change since the version with the ETag. */
-  const fetchShifts = async (key: string, etag: string | null) => {
-    let status = 0;
-    let body: Stored | null = null;
-    try {
-      const update = await download(
-        url,
-        etag,
-        {
-          read: async () => null,
-          // Only stored once it is clear that the key is still wanted.
-          write: async (stored) => {
-            body = stored;
-          },
-        },
-        parseShifts,
-        async (address, init) => {
-          const response = await fetch(address, {
-            ...init,
-            headers: {
-              ...init?.headers,
-              // As part of the address, the key would end up in logs.
-              "x-api-key": key,
-              // iOS caches requests with their headers. Debug builds do so
-              // regardless, because of their network inspector.
-              "Cache-Control": "no-store",
+  /** A download that needs the key. */
+  const createDocument = <T>(
+    url: string,
+    storage: RemovableStorage,
+    parse: Parse<T>,
+    show: (content: T) => void,
+    showProblem: (problem: Problem | null) => void,
+  ) => {
+    let etag: string | null = null;
+    let refreshing: Promise<void> | null = null;
+    let requested = false;
+
+    /** Without a version when nothing changed since the last one. */
+    const fetchVersion = async (key: string) => {
+      let status = 0;
+      let body: Stored | null = null;
+      try {
+        const version = await download(
+          url,
+          etag,
+          {
+            read: async () => null,
+            // Only stored once it is clear that the key is still wanted.
+            write: async (stored) => {
+              body = stored;
             },
-            // iOS would send the key to the new address as well.
-            redirect: "error",
-            // A session would outlast the connection.
-            credentials: "omit",
-          });
-          status = response.status;
-          return response;
-        },
-      );
-      return { problem: null, update, body: body as Stored | null };
-    } catch {
-      const problem: Problem = status === 403 ? "rejected" : "failed";
-      return { problem, update: null, body: null };
-    }
-  };
+          },
+          parse,
+          async (address, init) => {
+            const response = await fetch(address, {
+              ...init,
+              headers: {
+                ...init?.headers,
+                // As part of the address, the key would end up in logs.
+                "x-api-key": key,
+                // iOS caches requests with their headers. Debug builds do so
+                // regardless, because of their network inspector.
+                "Cache-Control": "no-store",
+              },
+              // iOS would send the key to the new address as well.
+              redirect: "error",
+              // A session would outlast the connection.
+              credentials: "omit",
+            });
+            status = response.status;
+            return response;
+          },
+        );
+        return { problem: null, version, body: body as Stored | null };
+      } catch {
+        const problem: Problem = status === 403 ? "rejected" : "failed";
+        return { problem, version: null, body: null };
+      }
+    };
 
-  /** Resolves to the problem, if any. */
-  const refreshOnce = async () => {
-    if (!connection) return null;
-    const used = connection;
-    const {
-      problem,
-      update: version,
-      body,
-    } = await fetchShifts(used.key, used.etag);
-    // Disconnected meanwhile.
-    if (connection !== used) return null;
-    if (version && body) {
-      const next = { key: used.key, etag: version.etag };
-      connection = next;
-      update({ ...state, shifts: version.content });
+    const keep = async (version: Version<T>, body: Stored) => {
+      const used = connection;
+      etag = version.etag;
+      show(version.content);
+      // Without space to store it, the content is still worth showing.
       await changeDevice(async () => {
-        if (connection === next) await storage.write(body);
+        if (connection === used) await storage.write(body);
       }).catch(() => undefined);
-    }
-    return problem;
+    };
+
+    /** Resolves to the problem, if any. */
+    const refreshOnce = async () => {
+      if (!connection) return null;
+      const used = connection;
+      const { problem, version, body } = await fetchVersion(used.key);
+      // Disconnected meanwhile.
+      if (connection !== used) return null;
+      if (version && body) await keep(version, body);
+      return problem;
+    };
+
+    const refreshRequested = async () => {
+      let problem: Problem | null = null;
+      // iOS suspends a download with the app. When it fails after the return,
+      // the refresh requested by returning takes its place.
+      do {
+        requested = false;
+        problem = await refreshOnce();
+      } while (requested && problem);
+      return problem;
+    };
+
+    return {
+      fetchVersion,
+      keep,
+
+      async load() {
+        const stored = await loadStored(storage, parse);
+        etag = stored?.etag ?? null;
+        return stored?.content ?? null;
+      },
+
+      refresh() {
+        requested = true;
+        if (refreshing) return refreshing;
+        const run = refreshRequested().then((problem) => {
+          // Disconnected meanwhile.
+          if (refreshing !== run) return;
+          refreshing = null;
+          showProblem(problem);
+        });
+        refreshing = run;
+        return run;
+      },
+
+      /** A new connection starts over, without waiting for old requests. */
+      reset() {
+        etag = null;
+        refreshing = null;
+      },
+    };
   };
 
-  let refreshing: Promise<void> | null = null;
-  let requested = false;
-  const refreshRequested = async () => {
-    let problem: Problem | null = null;
-    // iOS suspends a download with the app. When it fails after the return, the
-    // refresh requested by returning takes its place.
-    do {
-      requested = false;
-      problem = await refreshOnce();
-    } while (requested && problem);
-    return problem;
-  };
+  const shiftDocument = createDocument(
+    urls.shifts,
+    storages.shifts,
+    fromJson(parseShifts),
+    (shifts) => update({ shifts }),
+    (problem) => {
+      if (problem !== state.problem) update({ problem });
+    },
+  );
+  const newsDocument = createDocument(
+    urls.news,
+    storages.news,
+    parseNews,
+    (news) => update({ news }),
+    (problem) => {
+      const newsFailed = problem !== null;
+      if (newsFailed !== state.newsFailed) update({ newsFailed });
+    },
+  );
 
   return {
     current: () => state,
@@ -170,30 +250,23 @@ export function createAngel({
         update(DISCONNECTED);
         return;
       }
-      const stored = await loadStored(storage, parseShifts);
-      connection = { key, etag: stored?.etag ?? null };
-      update({
-        connected: true,
-        shifts: stored?.content ?? null,
-        problem: null,
-      });
+      const [shifts, news] = await Promise.all([
+        shiftDocument.load(),
+        newsDocument.load(),
+      ]);
+      connection = { key };
+      update({ ...DISCONNECTED, connected: true, shifts, news });
     },
 
-    refresh() {
-      requested = true;
-      if (refreshing) return refreshing;
-      const run = refreshRequested().then((problem) => {
-        // Disconnected meanwhile.
-        if (refreshing !== run) return;
-        refreshing = null;
-        if (problem !== state.problem) update({ ...state, problem });
-      });
-      refreshing = run;
-      return run;
+    async refresh(awaited) {
+      const shifts = shiftDocument.refresh();
+      const news = newsDocument.refresh();
+      if (awaited !== "news") await shifts;
+      if (awaited !== "shifts") await news;
     },
 
     async connect(key) {
-      const { problem, update: version, body } = await fetchShifts(key, null);
+      const { problem, version, body } = await shiftDocument.fetchVersion(key);
       if (problem) return problem;
       if (!version || !body) return "failed";
       try {
@@ -201,20 +274,21 @@ export function createAngel({
       } catch {
         return "failed";
       }
-      connection = { key, etag: version.etag };
-      update({ connected: true, shifts: version.content, problem: null });
-      // Without space to store them, the shifts are still worth showing.
-      await changeDevice(() => storage.write(body)).catch(() => undefined);
+      connection = { key };
+      update({ ...DISCONNECTED, connected: true, shifts: version.content });
+      newsDocument.refresh();
+      await shiftDocument.keep(version, body);
       return null;
     },
 
     async disconnect() {
       connection = null;
-      // A new connection should not wait for a request of this one.
-      refreshing = null;
+      shiftDocument.reset();
+      newsDocument.reset();
       update(DISCONNECTED);
       await changeDevice(async () => {
-        await storage.remove();
+        await storages.shifts.remove();
+        await storages.news.remove();
         // Last, since without a key there is no way to disconnect again.
         await keys.remove();
       });

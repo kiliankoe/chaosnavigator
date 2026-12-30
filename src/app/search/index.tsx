@@ -1,6 +1,8 @@
 import { useTheme } from "expo-router";
 import { type ReactElement, useMemo, useState } from "react";
 import { Pressable, SectionList, StyleSheet, Text } from "react-native";
+import type { News } from "@/angel/news";
+import { NewsRow } from "@/angel/news-row";
 import { ShiftRow } from "@/angel/shift-row";
 import type { Shift } from "@/angel/shifts";
 import { useAngel } from "@/angel/use-angel";
@@ -21,20 +23,27 @@ const SHORT_LIST = 3;
 
 export default function SearchScreen() {
   const { schedule } = useSchedule();
-  const { shifts } = useAngel();
+  const { connected, shifts, news } = useAngel();
   const [query, setQuery] = useState("");
 
   return (
     <>
       <SearchBar
         placeholder={
-          shifts ? "Sessions, shifts, people, rooms" : "Sessions, people, rooms"
+          connected
+            ? "Sessions, shifts, news, people, rooms"
+            : "Sessions, people, rooms"
         }
         onChangeText={setQuery}
       />
       {schedule ? (
         <BesideTabBar>
-          <Results schedule={schedule} shifts={shifts ?? []} query={query} />
+          <Results
+            schedule={schedule}
+            shifts={shifts ?? []}
+            news={news}
+            query={query}
+          />
         </BesideTabBar>
       ) : (
         <ScheduleLoading />
@@ -48,10 +57,12 @@ type Row = { key: string; element: ReactElement };
 function Results({
   schedule,
   shifts,
+  news,
   query,
 }: {
   schedule: Schedule;
   shifts: Shift[];
+  news: News[] | null;
   query: string;
 }) {
   const { colors } = useTheme();
@@ -68,6 +79,11 @@ function Results({
         [title, type, place].join("\n"),
       )(query)
     : [];
+  const searchNews = useMemo(
+    () => searchNames(news ?? [], ({ title, text }) => `${title}\n${text}`),
+    [news],
+  );
+  const foundNews = query.trim() ? searchNews(query) : [];
   const [expanded, setExpanded] = useState<{
     query: string;
     titles: string[];
@@ -131,6 +147,16 @@ function Results({
       ),
     },
     {
+      title: "Angel news",
+      data: shorten(
+        "Angel news",
+        foundNews.map((item) => ({
+          key: item.id,
+          element: <NewsRow news={item} schedule={schedule} tab="search" />,
+        })),
+      ),
+    },
+    {
       title: "Sessions",
       data: sessions.map((session) => ({
         key: session.id,
@@ -154,7 +180,7 @@ function Results({
       sections={sections}
       renderItem={({ item }) => item.element}
       renderSectionHeader={({ section }) => (
-        <SectionTitle>{section.title}</SectionTitle>
+        <SectionTitle title={section.title} />
       )}
       stickySectionHeadersEnabled={false}
       contentInsetAdjustmentBehavior="automatic"
