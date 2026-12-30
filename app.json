@@ -14,7 +14,11 @@
     "android": {
       "package": "de.kilko.chaosnavigator"
     },
-    "plugins": ["expo-router", "expo-image"],
+    "plugins": [
+      "expo-router",
+      "expo-image",
+      ["expo-secure-store", { "faceIDPermission": false }]
+    ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true

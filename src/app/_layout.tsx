@@ -1,10 +1,12 @@
 import { DarkTheme, DefaultTheme, ThemeProvider } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
 import { useColorScheme } from "react-native";
+import { useAngelUpdates } from "@/angel/use-angel";
 import { ScheduleProvider } from "@/schedule/schedule-provider";
 
 export default function RootLayout() {
   const theme = useColorScheme() === "dark" ? DarkTheme : DefaultTheme;
+  useAngelUpdates();
 
   return (
     <ThemeProvider value={theme}>

@@ -9,11 +9,13 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { AppState, Pressable, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-screens/experimental";
+import type { Shift } from "@/angel/shifts";
+import { useAngel } from "@/angel/use-angel";
 import {
   CalendarGrid,
   type CalendarGridHandle,
 } from "@/calendar/calendar-grid";
-import { dayAt, openingTime, programStart } from "@/calendar/layout";
+import { columnOf, dayAt, openingTime, programStart } from "@/calendar/layout";
 import { now } from "@/clock";
 import { ScheduleLoading } from "@/components/schedule-loading";
 import { formatDay } from "@/schedule/format";
@@ -24,6 +26,9 @@ import { useSchedule } from "@/schedule/use-schedule";
 type TabNavigation = {
   addListener(type: "tabPress", listener: () => void): () => void;
 };
+
+// A new list each time would lay out the calendar again.
+const NO_SHIFTS: Shift[] = [];
 
 const LONG_ABSENCE_MS = 10 * 60_000;
 
@@ -51,15 +56,27 @@ function Calendar({ schedule }: { schedule: Schedule }) {
 
   const router = useRouter();
   const { colors } = useTheme();
-  const target = useLocalSearchParams<{ column?: string; session?: string }>();
+  const { shifts } = useAngel();
+  const target = useLocalSearchParams<{
+    column?: string;
+    session?: string;
+    shift?: string;
+  }>();
   useEffect(() => {
-    if (!target.column && !target.session) return;
+    if (!target.column && !target.session && !target.shift) return;
     const session = schedule.sessions.find(({ id }) => id === target.session);
-    if (session) grid.current?.showSession(session);
+    const shift = shifts?.find(({ id }) => id === target.shift);
+    if (session) {
+      grid.current?.show(session, columnOf(schedule, session));
+    } else if (shift) grid.current?.show(shift);
     else grid.current?.scrollTo({ column: target.column }, true);
     // Otherwise the same target could not be chosen again.
-    router.setParams({ column: undefined, session: undefined });
-  }, [target.column, target.session, schedule, router]);
+    router.setParams({
+      column: undefined,
+      session: undefined,
+      shift: undefined,
+    });
+  }, [target.column, target.session, target.shift, schedule, shifts, router]);
 
   const day = dayAt(schedule.days, visibleTime);
 
@@ -96,9 +113,9 @@ function Calendar({ schedule }: { schedule: Schedule }) {
         />
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Favorites"
+          accessibilityLabel="My plan"
           hitSlop={10}
-          onPress={() => router.push("/calendar/favorites")}
+          onPress={() => router.push("/calendar/plan")}
           style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}
         >
           <Image
@@ -111,6 +128,7 @@ function Calendar({ schedule }: { schedule: Schedule }) {
       <CalendarGrid
         ref={grid}
         schedule={schedule}
+        shifts={shifts ?? NO_SHIFTS}
         initialTime={initialTime}
         onTimeChange={setVisibleTime}
         onPickRoom={() => router.push("/calendar/rooms")}

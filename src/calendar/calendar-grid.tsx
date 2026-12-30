@@ -1,5 +1,5 @@
 import { Image } from "expo-image";
-import { useTheme } from "expo-router";
+import { useRouter, useTheme } from "expo-router";
 import {
   Fragment,
   type Ref,
@@ -26,18 +26,21 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScrollViewMarker } from "react-native-screens/experimental";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
+import { SHIFT_COLOR } from "@/angel/color";
+import type { Shift } from "@/angel/shifts";
 import { useNow } from "@/clock";
 import { FAVORITE_COLOR } from "@/favorites/color";
 import { useFavorites } from "@/favorites/use-favorites";
 import { formatTime } from "@/schedule/format";
-import type { Schedule, Session } from "@/schedule/schedule";
-import { HourBlock, SessionBlock } from "./blocks";
+import type { Schedule } from "@/schedule/schedule";
+import { HourBlock, SessionBlock, ShiftLabel } from "./blocks";
 import { HOUR_MS, pointsFor } from "./geometry";
 import {
-  columnOf,
   ELSEWHERE,
   elsewhere,
+  firstGap,
   groupByHour,
+  isInCalendar,
   occupying,
   placeInLanes,
   roomColumns,
@@ -49,7 +52,7 @@ const TIME_WIDTH = 48;
 const HEADER_HEIGHT = 32;
 const COLUMN_WIDTH = 140;
 const NOW_HEIGHT = 18;
-// Overlapping favorites are marked side by side. A third bar would run into
+// Overlapping entries are marked side by side. A third bar would run into
 // the time labels.
 const MARK_WIDTH = 3;
 
@@ -58,18 +61,24 @@ const MARK_WIDTH = 3;
 const STEP_COLUMNS = 2;
 const STEP_HOURS = 3;
 
+// The height of a line of text.
+const MIN_LABEL_MS = 12 * 60_000;
+
 // With more parallel sessions than this, a room's blocks get too narrow.
 const MAX_LANES = 2;
+
+type Entry = { id: string; start: number };
 
 export type CalendarGridHandle = {
   /** Keeps the position along an axis without a target. */
   scrollTo(target: { time?: number; column?: string }, animated: boolean): void;
-  /** Scrolls to a session and lets its block pulse. */
-  showSession(session: Session): void;
+  /** Scrolls to an entry. The block of a session pulses. */
+  show(entry: Entry, column?: string): void;
 };
 
 type Props = {
   schedule: Schedule;
+  shifts: Shift[];
   initialTime: number;
   /** Reports the time at the top edge, once per hour scrolled. */
   onTimeChange: (time: number) => void;
@@ -100,12 +109,14 @@ function columnsOf(schedule: Schedule) {
 
 export function CalendarGrid({
   schedule,
+  shifts,
   initialTime,
   onTimeChange,
   onPickRoom,
   ref,
 }: Props) {
-  const { colors } = useTheme();
+  const router = useRouter();
+  const { colors, dark } = useTheme();
   const window = useWindowDimensions();
   const now = useNow();
   const scale = useGridScale();
@@ -131,16 +142,37 @@ export function CalendarGrid({
   const favorites = useFavorites();
   const occupied = useMemo(
     () =>
-      placeInLanes(occupying(schedule, favorites)).map(({ entry, lane }) => ({
-        id: entry.id,
+      placeInLanes([
+        ...occupying(schedule, favorites).map((session) => ({
+          id: session.id,
+          start: session.start,
+          end: session.end,
+          color: FAVORITE_COLOR,
+          shift: null,
+        })),
+        ...shifts
+          .filter((shift) => isInCalendar(shift, schedule))
+          .map((shift) => ({
+            id: shift.id,
+            start: Math.max(start, shift.start),
+            end: Math.min(end, shift.end),
+            color: SHIFT_COLOR,
+            shift,
+          })),
+      ]).map(({ entry, lane }) => ({
+        ...entry,
         lane,
         position: {
-          top: pointsFor(entry.start - start, scale),
-          height: pointsFor(entry.end - entry.start, scale),
+          top: pointsFor(entry.start - start, scale) + 1,
+          // Keeps shifts apart that follow each other.
+          height: pointsFor(entry.end - entry.start, scale) - 2,
         },
       })),
-    [schedule, favorites, start, scale],
+    [schedule, favorites, shifts, start, end, scale],
   );
+
+  const openShift = (id: string) =>
+    router.push({ pathname: "/calendar/shift/[id]", params: { id } });
 
   // Leaves some of the past visible above the target.
   const offsetFor = (time: number) =>
@@ -202,16 +234,15 @@ export function CalendarGrid({
     });
   };
 
-  const [shown, setShown] = useState<Session | null>(null);
+  const [shown, setShown] = useState<(Entry & { column?: string }) | null>(
+    null,
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: A calendar that was never open learns the tab bar's width only while it scrolls, and would stop below it.
   useEffect(() => {
     if (!shown) return;
     // iOS limits the scrolling by the inset, which is only applied by then.
     const frame = requestAnimationFrame(() =>
-      scrollToTarget(
-        { time: shown.start, column: columnOf(schedule, shown) },
-        true,
-      ),
+      scrollToTarget({ time: shown.start, column: shown.column }, true),
     );
     // Otherwise the block would pulse again when it scrolls back into view. Far
     // away blocks are only drawn, and start to pulse, during the scrolling.
@@ -227,7 +258,7 @@ export function CalendarGrid({
 
   useImperativeHandle(ref, () => ({
     scrollTo: scrollToTarget,
-    showSession: setShown,
+    show: ({ id, start }, column) => setShown({ id, start, column }),
   }));
 
   const headerStyle = useAnimatedStyle(() => ({
@@ -324,9 +355,27 @@ export function CalendarGrid({
           scrollIndicatorInsets={{ bottom: tabBar.bottom }}
           contentContainerStyle={{ width: timeWidth + width, height }}
         >
-          {occupied.map(({ id, position }) => (
-            <View key={id} style={[styles.occupied, position]} />
-          ))}
+          {occupied.map(({ id, color, shift, position }) => {
+            const style = [
+              styles.occupied,
+              position,
+              // Black swallows more of the color than white.
+              { backgroundColor: color, opacity: dark ? 0.3 : 0.12 },
+            ];
+            // Unlike a session, a shift has no block of its own to open it.
+            return shift ? (
+              <Pressable
+                key={id}
+                accessibilityRole="button"
+                accessibilityLabel={`Angel shift, ${shift.title}, ${formatTime(shift.start, schedule.timeZone)}`}
+                onPress={() => openShift(id)}
+                style={style}
+              />
+            ) : (
+              // Lets taps through to a shift at the same time.
+              <View key={id} pointerEvents="none" style={style} />
+            );
+          })}
 
           {hours.map((hour) => (
             <View
@@ -345,6 +394,31 @@ export function CalendarGrid({
             {columns.map(({ id, name, placed, groups }, index) =>
               isVisibleColumn(index) ? (
                 <Fragment key={id}>
+                  {occupied.map(({ shift, start: from, end: to }) => {
+                    if (!shift || !isVisibleTime(shift)) return null;
+                    const gap = firstGap(
+                      { start: from, end: to },
+                      [
+                        ...placed.map(({ entry }) => entry),
+                        ...groups.map((group) => ({
+                          start: group.start,
+                          end: group.start + HOUR_MS,
+                        })),
+                      ],
+                      MIN_LABEL_MS,
+                    );
+                    return gap ? (
+                      <ShiftLabel
+                        key={shift.id}
+                        title={shift.title}
+                        duration={gap.end - gap.start}
+                        scrollY={scrollY}
+                        top={pointsFor(gap.start - start, scale)}
+                        left={index * columnWidth}
+                        width={columnWidth}
+                      />
+                    ) : null;
+                  })}
                   {placed
                     .filter(({ entry }) => isVisibleTime(entry))
                     .map(({ entry, lane, lanes }) => (
@@ -409,13 +483,28 @@ export function CalendarGrid({
               timesStyle,
             ]}
           >
-            {occupied.map(({ id, lane, position }) => (
+            {occupied.map(({ id, shift, position }) =>
+              shift ? (
+                <Pressable
+                  key={id}
+                  // The band beside it is there for VoiceOver.
+                  accessible={false}
+                  onPress={() => openShift(id)}
+                  style={[styles.occupied, position]}
+                />
+              ) : null,
+            )}
+            {occupied.map(({ id, color, lane, position }) => (
               <View
                 key={id}
+                pointerEvents="none"
                 style={[
                   styles.occupiedMark,
                   position,
-                  { right: Math.min(lane, 1) * (MARK_WIDTH + 1) },
+                  {
+                    right: Math.min(lane, 1) * (MARK_WIDTH + 1),
+                    backgroundColor: color,
+                  },
                 ]}
               />
             ))}
@@ -490,18 +579,15 @@ const styles = StyleSheet.create({
     right: 0,
     height: StyleSheet.hairlineWidth,
   },
-  // Overlapping favorites add up to a stronger color.
+  // Overlapping entries add up to a stronger color.
   occupied: {
     position: "absolute",
     left: 0,
     right: 0,
-    backgroundColor: FAVORITE_COLOR,
-    opacity: 0.12,
   },
   occupiedMark: {
     position: "absolute",
     width: MARK_WIDTH,
-    backgroundColor: FAVORITE_COLOR,
   },
   columns: { position: "absolute", top: 0, bottom: 0, right: 0 },
   nowTime: {

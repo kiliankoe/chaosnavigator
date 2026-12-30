@@ -1,6 +1,9 @@
 import { Stack, useTheme } from "expo-router";
 import { type ReactElement, useMemo, useState } from "react";
 import { Pressable, SectionList, StyleSheet, Text } from "react-native";
+import { ShiftRow } from "@/angel/shift-row";
+import type { Shift } from "@/angel/shifts";
+import { useAngel } from "@/angel/use-angel";
 import { RoomRow } from "@/calendar/room-row";
 import { useNow } from "@/clock";
 import { BesideTabBar } from "@/components/beside-tab-bar";
@@ -8,7 +11,7 @@ import { ScheduleLoading } from "@/components/schedule-loading";
 import { SectionTitle } from "@/components/section-title";
 import { PersonRow } from "@/people/person-row";
 import type { Schedule } from "@/schedule/schedule";
-import { createSearch } from "@/schedule/search";
+import { createSearch, searchNames } from "@/schedule/search";
 import { useSchedule } from "@/schedule/use-schedule";
 import { SessionRow } from "@/sessions/session-row";
 
@@ -17,18 +20,21 @@ const SHORT_LIST = 3;
 
 export default function SearchScreen() {
   const { schedule } = useSchedule();
+  const { shifts } = useAngel();
   const [query, setQuery] = useState("");
 
   return (
     <>
       <Stack.SearchBar
-        placeholder="Sessions, people, rooms"
+        placeholder={
+          shifts ? "Sessions, shifts, people, rooms" : "Sessions, people, rooms"
+        }
         onChangeText={(event) => setQuery(event.nativeEvent.text)}
         onCancelButtonPress={() => setQuery("")}
       />
       {schedule ? (
         <BesideTabBar>
-          <Results schedule={schedule} query={query} />
+          <Results schedule={schedule} shifts={shifts ?? []} query={query} />
         </BesideTabBar>
       ) : (
         <ScheduleLoading />
@@ -39,7 +45,15 @@ export default function SearchScreen() {
 
 type Row = { key: string; element: ReactElement };
 
-function Results({ schedule, query }: { schedule: Schedule; query: string }) {
+function Results({
+  schedule,
+  shifts,
+  query,
+}: {
+  schedule: Schedule;
+  shifts: Shift[];
+  query: string;
+}) {
   const { colors } = useTheme();
   const now = useNow();
   // Building the index is slow, and the React Compiler does not cache it.
@@ -48,6 +62,12 @@ function Results({ schedule, query }: { schedule: Schedule; query: string }) {
     () => search(query),
     [search, query],
   );
+  // Without a query, all names match.
+  const foundShifts = query.trim()
+    ? searchNames(shifts, ({ title, type, place }) =>
+        [title, type, place].join("\n"),
+      )(query)
+    : [];
   const [expanded, setExpanded] = useState<{
     query: string;
     titles: string[];
@@ -90,6 +110,23 @@ function Results({ schedule, query }: { schedule: Schedule; query: string }) {
         people.map((found) => ({
           key: found.person.id,
           element: <PersonRow found={found} tab="search" />,
+        })),
+      ),
+    },
+    {
+      title: "My shifts",
+      data: shorten(
+        "My shifts",
+        foundShifts.map((shift) => ({
+          key: shift.id,
+          element: (
+            <ShiftRow
+              shift={shift}
+              schedule={schedule}
+              now={now}
+              tab="search"
+            />
+          ),
         })),
       ),
     },

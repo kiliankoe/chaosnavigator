@@ -169,3 +169,53 @@ export function dayAt(days: Day[], time: number): Day {
   if (!day) throw new Error("A schedule has at least one day");
   return day;
 }
+
+const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * The day a time belongs to. Days count on before and after the event: with
+ * days 1 to 4, build-up is on day 0 and teardown on day 5.
+ */
+export function dayOf(days: Day[], time: number): Day {
+  const day = dayAt(days, time);
+  const distance =
+    time < day.start || time >= day.end
+      ? Math.floor((time - day.start) / DAY_MS)
+      : 0;
+  return distance === 0
+    ? day
+    : {
+        index: day.index + distance,
+        start: day.start + distance * DAY_MS,
+        end: day.start + (distance + 1) * DAY_MS,
+      };
+}
+
+/** Build-up and teardown happen outside of the calendar's days. */
+export function isInCalendar(
+  { start, end }: TimeSpan,
+  { days }: Schedule,
+): boolean {
+  const [first, last] = [days[0], days.at(-1)];
+  return !!first && !!last && end > first.start && start < last.end;
+}
+
+/**
+ * The first part of a span, at least `minimum` long, that no busy span
+ * overlaps. Null when there is none.
+ */
+export function firstGap(
+  { start, end }: TimeSpan,
+  busy: TimeSpan[],
+  minimum: number,
+): TimeSpan | null {
+  let free = start;
+  for (const next of [...busy].sort((a, b) => a.start - b.start)) {
+    if (next.end <= free) continue;
+    if (Math.min(next.start, end) - free >= minimum) {
+      return { start: free, end: Math.min(next.start, end) };
+    }
+    free = next.end;
+  }
+  return end - free >= minimum ? { start: free, end } : null;
+}

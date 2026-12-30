@@ -1,11 +1,6 @@
-import {
-  Stack,
-  useLocalSearchParams,
-  useNavigation,
-  useRouter,
-  useTheme,
-} from "expo-router";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Stack, useLocalSearchParams, useTheme } from "expo-router";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ShowInCalendar } from "@/calendar/show-in-calendar";
 import { BesideTabBar } from "@/components/beside-tab-bar";
 import { Markdown } from "@/components/markdown";
 import { openLink } from "@/components/open-link";
@@ -17,13 +12,8 @@ import { formatPeriod } from "@/schedule/format";
 import type { Session } from "@/schedule/schedule";
 import { useSchedule } from "@/schedule/use-schedule";
 
-// Expo Router does not export the type of its stack navigation.
-type StackNavigation = { popToTop(): void };
-
 /** The session given by the route's `id`. */
 export function SessionDetails({ tab }: { tab: Tab }) {
-  const router = useRouter();
-  const navigation = useNavigation<StackNavigation>();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { schedule } = useSchedule();
   const { colors } = useTheme();
@@ -96,29 +86,7 @@ export function SessionDetails({ tab }: { tab: Tab }) {
           </View>
         ) : null}
 
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            router.dismissTo({
-              pathname: "/calendar",
-              params: { session: session.id },
-            });
-            // The search then opens with its results, not with this session.
-            // Together with the change of tabs, iOS would keep the search field
-            // on top of the calendar.
-            if (tab === "search") {
-              requestAnimationFrame(() => navigation.popToTop());
-            }
-          }}
-          style={({ pressed }) => [
-            styles.button,
-            { opacity: pressed ? 0.5 : 1 },
-          ]}
-        >
-          <Text style={[styles.link, { color: colors.primary }]}>
-            Show in calendar
-          </Text>
-        </Pressable>
+        <ShowInCalendar tab={tab} session={session.id} />
 
         {texts.map((markdown) => (
           <Markdown key={markdown} base={session.url}>
@@ -164,11 +132,5 @@ const styles = StyleSheet.create({
   facts: { gap: 4 },
   people: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   fact: { fontSize: 15, opacity: 0.7 },
-  button: {
-    alignSelf: "flex-start",
-    justifyContent: "center",
-    minHeight: 44,
-    marginVertical: -8,
-  },
   link: { fontSize: 17 },
 });

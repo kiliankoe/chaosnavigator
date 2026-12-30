@@ -12,12 +12,15 @@ export function SessionRow({
   schedule,
   now,
   tab,
+  saysEnded = true,
 }: {
   session: Session;
   schedule: Schedule;
   now: number;
   /** The tab whose stack opens the details. */
   tab: Tab;
+  /** Not needed below a heading that says so. */
+  saysEnded?: boolean;
 }) {
   const { colors } = useTheme();
   const time = formatPeriod(session, schedule);
@@ -51,7 +54,9 @@ export function SessionRow({
         </Text>
       ) : null}
       <Text style={[styles.detail, { color: colors.text }]}>
-        {[hasEnded && "Ended", time, session.place].filter(Boolean).join(" · ")}
+        {[hasEnded && saysEnded && "Ended", time, session.place]
+          .filter(Boolean)
+          .join(" · ")}
       </Text>
     </SessionLink>
   );

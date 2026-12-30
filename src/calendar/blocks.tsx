@@ -1,3 +1,4 @@
+import { Image } from "expo-image";
 import { useRouter, useTheme } from "expo-router";
 import { memo, type ReactNode } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
@@ -6,6 +7,7 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
 } from "react-native-reanimated";
+import { SHIFT_COLOR } from "@/angel/color";
 import { FavoriteStar } from "@/favorites/favorite-star";
 import { formatTime } from "@/schedule/format";
 import type { Session } from "@/schedule/schedule";
@@ -57,6 +59,51 @@ export const SessionBlock = memo(function SessionBlock({
       time={time}
       people={people}
     />
+  );
+});
+
+/** Names the shift that is drawn behind a column, where the column is free. */
+export const ShiftLabel = memo(function ShiftLabel({
+  title,
+  duration,
+  scrollY,
+  top,
+  left,
+  width,
+}: Position & {
+  title: string;
+  duration: number;
+  scrollY: SharedValue<number>;
+}) {
+  const { colors } = useTheme();
+  const scale = useGridScale();
+  const height = pointsFor(duration, scale);
+
+  return (
+    <View
+      // The shift itself takes the taps and speaks for VoiceOver.
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[styles.position, styles.row, { top, left, width, height }]}
+    >
+      <Sticky scrollY={scrollY} top={top} height={height}>
+        <View style={styles.label}>
+          <Image
+            source="sf:heart.fill"
+            tintColor={SHIFT_COLOR}
+            style={{ width: 11 * scale, height: 11 * scale }}
+          />
+          <Text
+            maxFontSizeMultiplier={MAX_FONT_SCALE}
+            numberOfLines={1}
+            style={[styles.text, styles.labelText, { color: colors.text }]}
+          >
+            {title}
+          </Text>
+        </View>
+      </Sticky>
+    </View>
   );
 });
 
@@ -273,6 +320,7 @@ function Sticky({
 
 const styles = StyleSheet.create({
   position: { position: "absolute" },
+  row: { flexDirection: "row" },
   pulse: {
     // Above the neighbors it grows over.
     zIndex: 1,
@@ -292,6 +340,14 @@ const styles = StyleSheet.create({
   sticky: { flex: 1, flexDirection: "row", alignSelf: "flex-start" },
   content: { flex: 1, paddingHorizontal: 5 },
   star: { position: "absolute", right: 4 },
+  label: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    padding: PADDING,
+  },
+  labelText: { flexShrink: 1 },
   text: { fontSize: 12, lineHeight: LINE_HEIGHT, fontWeight: "500" },
   detail: { fontSize: 12, lineHeight: LINE_HEIGHT, opacity: 0.7 },
 });

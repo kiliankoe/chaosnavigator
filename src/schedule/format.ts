@@ -1,6 +1,6 @@
 import { HOUR_MS } from "@/calendar/geometry";
-import { dayAt } from "@/calendar/layout";
-import type { Day, Schedule, Session } from "./schedule";
+import { dayOf, type TimeSpan } from "@/calendar/layout";
+import type { Day, Schedule } from "./schedule";
 
 // Creating a formatter is slow, and lists format many times.
 const formatters = new Map<string, Intl.DateTimeFormat>();
@@ -24,12 +24,12 @@ export function formatDay({ index }: Day): string {
 }
 
 export function formatPeriod(
-  { start, end }: Session,
+  { start, end }: TimeSpan,
   { days, timeZone }: Schedule,
 ): string {
-  const from = `${formatDay(dayAt(days, start))}, ${formatTime(start, timeZone)}`;
+  const from = `${formatDay(dayOf(days, start))}, ${formatTime(start, timeZone)}`;
   const to = formatTime(end, timeZone);
   return end - start < 24 * HOUR_MS
     ? `${from} to ${to}`
-    : `${from} to ${formatDay(dayAt(days, end))}, ${to}`;
+    : `${from} to ${formatDay(dayOf(days, end))}, ${to}`;
 }

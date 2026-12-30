@@ -5,8 +5,10 @@ import type { Room, RoomType } from "@/schedule/schedule";
 import {
   columnOf,
   dayAt,
+  dayOf,
   ELSEWHERE,
   elsewhere,
+  firstGap,
   groupByHour,
   occupying,
   openingTime,
@@ -255,4 +257,52 @@ test("counts favorites of up to 6 hours as occupying", () => {
   const favorites = new Set(["longest", "gone", "helpdesk", "talk"]);
 
   expect(occupying(schedule, favorites)).toEqual([talk, longest]);
+});
+
+test("counts conference days on before and after the event", async () => {
+  await fc.assert(
+    fc.property(
+      fc.integer({ min: -5, max: 10 }),
+      fc.nat(24 * hour - 1),
+      (index, sinceStart) => {
+        const start = eventStart + (index - 1) * 24 * hour;
+        expect(dayOf(days, start + sinceStart)).toEqual({
+          index,
+          start,
+          end: start + 24 * hour,
+        });
+      },
+    ),
+  );
+});
+
+test("finds the first gap that is long enough", async () => {
+  await fc.assert(
+    fc.property(
+      fc.integer({ min: 4, max: 10 }),
+      fc.integer({ min: 1, max: 20 }),
+      entriesArbitrary,
+      fc.integer({ min: 1, max: 3 }),
+      (start, length, busy, minimum) => {
+        const span = { start, end: start + length };
+        const times = Array.from({ length: length + 1 }, (_, i) => start + i);
+        const isFree = (gap: TimeSpan) =>
+          gap.end <= span.end && !busy.some((entry) => overlap(entry, gap));
+
+        const gaps = times
+          .map((time) => ({ start: time, end: time + minimum }))
+          .filter(isFree)
+          .map((gap) => ({
+            start: gap.start,
+            end: times
+              .filter((end) => isFree({ start: gap.start, end }))
+              .at(-1),
+          }));
+
+        expect(firstGap(span, busy, minimum)).toEqual(gaps[0] ?? null);
+      },
+    ),
+    // Gaps of exactly the minimum length are rare.
+    { numRuns: 1000 },
+  );
 });
