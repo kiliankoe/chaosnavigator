@@ -25,7 +25,7 @@ export function createSearch(schedule: Schedule): (query: string) => Session[] {
         [
           session.title,
           session.subtitle,
-          ...session.people,
+          ...session.people.map(({ name }) => name),
           session.place,
           session.track?.name,
           session.abstract,

@@ -1,8 +1,11 @@
 import { createContext, use } from "react";
+import type { Profiles } from "./profiles";
 import type { Schedule } from "./schedule";
 
 type ScheduleState = {
   schedule: Schedule | null;
+  /** Loaded after the schedule, and does not cover everyone in it. */
+  profiles: Profiles | null;
   /** The last download failed. An older schedule may still be available. */
   failed: boolean;
   refresh: () => Promise<void>;

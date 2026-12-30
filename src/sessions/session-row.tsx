@@ -1,5 +1,6 @@
 import { useRouter, useTheme } from "expo-router";
 import { Pressable, StyleSheet, Text } from "react-native";
+import type { Tab } from "@/components/tab";
 import { formatPeriod } from "@/schedule/format";
 import type { Schedule, Session } from "@/schedule/schedule";
 
@@ -11,7 +12,7 @@ export function SessionRow({
   session: Session;
   schedule: Schedule;
   /** The tab whose stack opens the details. */
-  tab: "calendar" | "search";
+  tab: Tab;
 }) {
   const { colors } = useTheme();
   const router = useRouter();
@@ -28,12 +29,17 @@ export function SessionRow({
         { borderColor: colors.border, opacity: pressed ? 0.5 : 1 },
       ]}
     >
-      <Text style={[styles.title, { color: colors.text }]}>
+      <Text
+        style={[
+          styles.title,
+          { color: colors.text },
+        ]}
+      >
         {session.title}
       </Text>
       {session.people.length > 0 ? (
         <Text style={[styles.detail, { color: colors.text }]}>
-          {session.people.join(", ")}
+          {session.people.map(({ name }) => name).join(", ")}
         </Text>
       ) : null}
       <Text style={[styles.detail, { color: colors.text }]}>

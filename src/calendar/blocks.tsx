@@ -32,7 +32,7 @@ export const SessionBlock = memo(function SessionBlock({
   scrollY: SharedValue<number>;
 }) {
   const router = useRouter();
-  const people = session.people.join(", ");
+  const people = session.people.map(({ name }) => name).join(", ");
 
   return (
     <Block

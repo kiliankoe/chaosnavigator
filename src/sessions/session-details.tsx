@@ -1,13 +1,16 @@
 import { useLocalSearchParams, useTheme } from "expo-router";
-import { Linking, ScrollView, StyleSheet, Text, View } from "react-native";
-import { EnrichedMarkdownText } from "react-native-enriched-markdown";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { BesideTabBar } from "@/components/beside-tab-bar";
+import { Markdown } from "@/components/markdown";
+import { openLink } from "@/components/open-link";
+import type { Tab } from "@/components/tab";
+import { PersonPill } from "@/people/person-pill";
 import { formatPeriod } from "@/schedule/format";
 import type { Session } from "@/schedule/schedule";
 import { useSchedule } from "@/schedule/use-schedule";
 
 /** The session given by the route's `id`. */
-export function SessionDetails() {
+export function SessionDetails({ tab }: { tab: Tab }) {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { schedule } = useSchedule();
   const { colors } = useTheme();
@@ -24,29 +27,12 @@ export function SessionDetails() {
   }
 
   const text = { color: colors.text };
-  // The theme's colors are plain strings, its type also allows platform colors.
-  const color = String(colors.text);
-  const body = { fontSize: 17, lineHeight: 24, color };
-  const heading = { fontSize: 20, lineHeight: 26, color };
-  const markdownStyle = {
-    paragraph: body,
-    list: body,
-    blockquote: body,
-    link: { color: String(colors.primary) },
-    h1: heading,
-    h2: heading,
-    h3: heading,
-    h4: heading,
-    h5: heading,
-    h6: heading,
-  };
   const texts = [session.abstract, localizedDescription(session)].filter(
     (markdown) => typeof markdown === "string",
   );
   const facts = [
     formatPeriod(session, schedule),
     session.place,
-    session.people.join(", "),
     session.track?.name,
     languages(session),
   ].filter(Boolean);
@@ -78,20 +64,25 @@ export function SessionDetails() {
           ))}
         </View>
 
+        {session.people.length > 0 ? (
+          <View style={styles.people}>
+            {session.people.map((person) => (
+              <PersonPill key={person.id} person={person} tab={tab} />
+            ))}
+          </View>
+        ) : null}
+
         {texts.map((markdown) => (
-          <EnrichedMarkdownText
-            key={markdown}
-            markdown={markdown}
-            markdownStyle={markdownStyle}
-            onLinkPress={({ url }) => openLink(url, session)}
-          />
+          <Markdown key={markdown} base={session.url}>
+            {markdown}
+          </Markdown>
         ))}
 
         {session.links.map(({ title, url }) => (
           <Text
             key={`${title}-${url}`}
             accessibilityRole="link"
-            onPress={() => openLink(url, session)}
+            onPress={() => openLink(url, session.url)}
             style={[styles.link, { color: colors.primary }]}
           >
             {title}
@@ -100,15 +91,6 @@ export function SessionDetails() {
       </ScrollView>
     </BesideTabBar>
   );
-}
-
-async function openLink(url: string, session: Session) {
-  try {
-    // Descriptions also link relative to their page in the Hub.
-    await Linking.openURL(new URL(url, session.url ?? undefined).href);
-  } catch {
-    // The link is malformed, or there is no app for it.
-  }
 }
 
 function localizedDescription({ description }: Session): string | undefined {
@@ -132,6 +114,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 28, fontWeight: "700" },
   subtitle: { fontSize: 20, opacity: 0.6 },
   facts: { gap: 4 },
+  people: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   fact: { fontSize: 15, opacity: 0.7 },
   link: { fontSize: 17 },
 });

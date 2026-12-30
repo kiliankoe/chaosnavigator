@@ -10,6 +10,8 @@ export type Room = { id: string; name: string; type: RoomType };
 
 export type Link = { title: string; url: string };
 
+export type Person = { id: string; name: string };
+
 export type Session = {
   id: string;
   title: string;
@@ -24,7 +26,7 @@ export type Session = {
   place: string | null;
   kind: "official" | "assembly" | "sos";
   /** Everyone involved, not only speakers. */
-  people: string[];
+  people: Person[];
   languages: string[];
   interpretations: string[];
   track: { name: string; color: string } | null;
@@ -81,7 +83,7 @@ const eventSchema = z
     meta: z.object({
       kind: z.enum(["official", "assembly", "sos"]).catch("assembly"),
     }),
-    participants: listOf(named),
+    participants: listOf(named.extend({ guid: z.string() })),
     languages: listOf(z.string()),
     interpretations: listOf(z.string()),
     track: z.object({ slug: z.string() }).nullish().catch(null),
@@ -164,7 +166,7 @@ export function parseSchedule(document: unknown): Schedule {
       roomId: event.room?.guid ?? null,
       place: event.room?.name ?? event.location?.name ?? null,
       kind: event.meta.kind,
-      people: event.participants.map(({ name }) => name),
+      people: event.participants.map(({ guid, name }) => ({ id: guid, name })),
       languages: event.languages,
       interpretations: event.interpretations,
       track: tracks.get(event.track?.slug ?? "") ?? null,

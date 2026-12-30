@@ -24,7 +24,10 @@ test.each([
     id: "found",
     title: "Lockpicking",
     subtitle: "For beginners",
-    people: ["Grace Hopper", "Ada Lovelace"],
+    people: [
+      { id: "grace", name: "Grace Hopper" },
+      { id: "ada", name: "Ada Lovelace" },
+    ],
     place: "By the fountain",
     track: { name: "Hardware", color: "#c892d6" },
     abstract: "Tools provided",
@@ -36,8 +39,8 @@ test.each([
 
 test("needs every word, in any field and as any part of a word", () => {
   const sessions = [
-    { id: "both", title: "Lockpicking", people: ["Ada"] },
-    { id: "one", title: "Lockpicking", people: ["Grace"] },
+    { id: "both", title: "Lockpicking", people: [{ id: "ada", name: "Ada" }] },
+    { id: "one", title: "Lockpicking", people: [{ id: "grace", name: "Grace" }] },
   ];
 
   expect(searchIds(sessions, "  ada   pick ")).toEqual(["both"]);

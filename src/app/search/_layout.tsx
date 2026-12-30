@@ -5,10 +5,8 @@ export default function SearchLayout() {
     <Stack>
       {/* iOS opens the search field at once, a title would only flash up. */}
       <Stack.Screen name="index" options={{ title: "" }} />
-      <Stack.Screen
-        name="[id]"
-        options={{ title: "", headerBackTitle: "Search" }}
-      />
+      <Stack.Screen name="[id]" options={{ title: "" }} />
+      <Stack.Screen name="person/[id]" options={{ title: "" }} />
     </Stack>
   );
 }

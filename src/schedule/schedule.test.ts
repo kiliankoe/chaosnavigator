@@ -48,7 +48,10 @@ test("reads a session with all its details", () => {
         roomId: schedule.rooms[0]?.id,
         place: "access",
         kind: "official",
-        people: ["Ada", "Grace"],
+        people: [
+          { id: "p1", name: "Ada" },
+          { id: "p2", name: "Grace" },
+        ],
         languages: ["en"],
         interpretations: ["de"],
         track: {
@@ -99,6 +102,14 @@ test("leaves out broken parts and keeps the rest", () => {
           room: { name: "Broken", slug: "broken", guid: "room-broken" },
         }),
         sampleEvent({ guid: "unknown-kind", meta: { kind: "new" } }),
+        sampleEvent({
+          guid: "broken-people",
+          participants: [
+            { name: "No guid" },
+            { guid: "no-name" },
+            { guid: "p1", name: "Ada" },
+          ],
+        }),
       ],
       {
         tracks: [{ slug: "broken" }],
@@ -120,6 +131,7 @@ test("leaves out broken parts and keeps the rest", () => {
     { id: "broken-track", track: null },
     { id: "broken-room" },
     { id: "unknown-kind" },
+    { id: "broken-people", people: [{ id: "p1", name: "Ada" }] },
   ]);
 });
 
