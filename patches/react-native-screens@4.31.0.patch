@@ -1,0 +1,21 @@
+diff --git a/ios/tabs/host/RNSTabBarController.mm b/ios/tabs/host/RNSTabBarController.mm
+index 5260c35..c056389 100644
+--- a/ios/tabs/host/RNSTabBarController.mm
++++ b/ios/tabs/host/RNSTabBarController.mm
+@@ -584,6 +584,16 @@ static void rns_pushViewController(__unsafe_unretained id self,
+     return [RNSTabsInstantTransitionAnimator new];
+   }
+ 
++  // iOS 27 switches tabs without a transition, which is harsh for the empty search screen.
++  if ([toVC isKindOfClass:RNSTabsScreenViewController.class] &&
++      static_cast<RNSTabsScreenViewController *>(toVC).tabScreenComponentView.automaticallyActivatesSearch) {
++    CATransition *fade = [CATransition animation];
++    fade.type = kCATransitionFade;
++    fade.duration = 0.2;
++    // The direct superview wraps a single screen, the one above it holds them all.
++    [fromVC.view.superview.superview.layer addAnimation:fade forKey:kCATransition];
++  }
++
+   // nil -> UIKit's default transition.
+   return nil;
+ }

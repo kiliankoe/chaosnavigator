@@ -7,3 +7,7 @@ overrides:
 # It only downloads math and code highlighting, which package.json turns off.
 allowBuilds:
   react-native-enriched-markdown: false
+
+# Fades to the search tab, since iOS 27 switches tabs without a transition.
+patchedDependencies:
+  react-native-screens@4.31.0: patches/react-native-screens@4.31.0.patch
