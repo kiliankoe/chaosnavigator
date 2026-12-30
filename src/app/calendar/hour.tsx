@@ -1,6 +1,7 @@
 import { Stack, useLocalSearchParams } from "expo-router";
 import { SectionList } from "react-native";
 import { ELSEWHERE, elsewhere, groupByHour } from "@/calendar/layout";
+import { useNow } from "@/clock";
 import { BesideTabBar } from "@/components/beside-tab-bar";
 import { SectionTitle } from "@/components/section-title";
 import { formatTime } from "@/schedule/format";
@@ -11,6 +12,7 @@ export default function HourScreen() {
   const params = useLocalSearchParams<{ column: string; start: string }>();
   const start = Number(params.start);
   const { schedule } = useSchedule();
+  const now = useNow();
   if (!schedule) return null;
 
   const room = schedule.rooms.find(({ id }) => id === params.column);
@@ -41,6 +43,7 @@ export default function HourScreen() {
             <SessionRow
               session={item}
               schedule={schedule}
+              now={now}
               tab="calendar"
             />
           )}

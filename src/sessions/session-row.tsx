@@ -7,16 +7,19 @@ import type { Schedule, Session } from "@/schedule/schedule";
 export function SessionRow({
   session,
   schedule,
+  now,
   tab,
 }: {
   session: Session;
   schedule: Schedule;
+  now: number;
   /** The tab whose stack opens the details. */
   tab: Tab;
 }) {
   const { colors } = useTheme();
   const router = useRouter();
   const time = formatPeriod(session, schedule);
+  const hasEnded = session.end <= now;
 
   return (
     <Pressable
@@ -32,7 +35,7 @@ export function SessionRow({
       <Text
         style={[
           styles.title,
-          { color: colors.text },
+          { color: colors.text, opacity: hasEnded ? 0.6 : 1 },
         ]}
       >
         {session.title}
@@ -43,7 +46,7 @@ export function SessionRow({
         </Text>
       ) : null}
       <Text style={[styles.detail, { color: colors.text }]}>
-        {[time, session.place].filter(Boolean).join(" · ")}
+        {[hasEnded && "Ended", time, session.place].filter(Boolean).join(" · ")}
       </Text>
     </Pressable>
   );

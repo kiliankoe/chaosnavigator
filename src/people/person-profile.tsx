@@ -1,5 +1,6 @@
 import { useLocalSearchParams, useTheme } from "expo-router";
 import { FlatList, StyleSheet, Text, View } from "react-native";
+import { useNow } from "@/clock";
 import { BesideTabBar } from "@/components/beside-tab-bar";
 import { Markdown } from "@/components/markdown";
 import { SectionTitle } from "@/components/section-title";
@@ -14,6 +15,7 @@ export function PersonProfile({ tab }: { tab: Tab }) {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { schedule, profiles } = useSchedule();
   const { colors } = useTheme();
+  const now = useNow();
 
   const found = schedule && findPerson(schedule, id);
   if (!found) {
@@ -36,7 +38,7 @@ export function PersonProfile({ tab }: { tab: Tab }) {
         data={sessions}
         keyExtractor={(session) => session.id}
         renderItem={({ item }) => (
-          <SessionRow session={item} schedule={schedule} tab={tab} />
+          <SessionRow session={item} schedule={schedule} now={now} tab={tab} />
         )}
         ListHeaderComponent={
           <>

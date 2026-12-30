@@ -1,13 +1,13 @@
 import { expect, test } from "vitest";
 import { sampleSchedule, sampleSession } from "./sample";
-import type { Session } from "./schedule";
+import type { Room, Session } from "./schedule";
 import { createSearch } from "./search";
 
 function searchIds(sessions: Partial<Session>[], query: string) {
   const search = createSearch(
     sampleSchedule({ sessions: sessions.map((s) => sampleSession(s)) }),
   );
-  return search(query).map((session) => session.id);
+  return search(query).sessions.map((session) => session.id);
 }
 
 test.each([
@@ -25,8 +25,8 @@ test.each([
     title: "Lockpicking",
     subtitle: "For beginners",
     people: [
-      { id: "grace", name: "Grace Hopper" },
-      { id: "ada", name: "Ada Lovelace" },
+      { id: "p1", name: "Grace Hopper" },
+      { id: "p2", name: "Ada Lovelace" },
     ],
     place: "By the fountain",
     track: { name: "Hardware", color: "#c892d6" },
@@ -39,8 +39,8 @@ test.each([
 
 test("needs every word, in any field and as any part of a word", () => {
   const sessions = [
-    { id: "both", title: "Lockpicking", people: [{ id: "ada", name: "Ada" }] },
-    { id: "one", title: "Lockpicking", people: [{ id: "grace", name: "Grace" }] },
+    { id: "both", title: "Lockpicking", people: [{ id: "p1", name: "Ada" }] },
+    { id: "one", title: "Lockpicking", people: [{ id: "p2", name: "Grace" }] },
   ];
 
   expect(searchIds(sessions, "  ada   pick ")).toEqual(["both"]);
@@ -71,6 +71,58 @@ test("lists full title matches first, each group by start", () => {
   ]);
 });
 
+test("finds rooms in use by name, prefix matches first, else in schedule order", () => {
+  const names = ["Kleiner Saal 1", "1. Saal", "SÄAL 10", "Saal 1", "Saal 2"];
+  const rooms = [...names, "Saal 1 unused"].map(
+    (name): Room => ({ id: name, name, type: "OTHER" }),
+  );
+  const sessions = names.map((name) =>
+    sampleSession({ id: name, roomId: name }),
+  );
+  const search = createSearch(sampleSchedule({ rooms, sessions }));
+
+  expect(search("saal 1").rooms.map(({ name }) => name)).toEqual([
+    "SÄAL 10",
+    "Saal 1",
+    "Kleiner Saal 1",
+    "1. Saal",
+  ]);
+});
+
+test("finds each person once by name, prefix matches first, else by name", () => {
+  const ada = { id: "p1", name: "Ada Lovelace" };
+  const namesake = { id: "p2", name: "Ada Lovelace" };
+  const accented = { id: "p3", name: "Ádá Lamarr" };
+  const lena = { id: "p4", name: "Lena Adams" };
+  const abel = { id: "p5", name: "Abel Nevada" };
+  const missesWord = { id: "p6", name: "Ada Byron" };
+  const late = sampleSession({
+    id: "late",
+    start: 2,
+    people: [ada, namesake, lena, missesWord, abel, accented],
+  });
+  const early = sampleSession({ id: "early", start: 1, people: [ada] });
+  const search = createSearch(sampleSchedule({ sessions: [late, early] }));
+
+  // The trailing space is there while the next word is being typed.
+  expect(search("ada l ").people).toEqual([
+    { person: accented, sessions: [late] },
+    { person: ada, sessions: [early, late] },
+    { person: namesake, sessions: [late] },
+    { person: abel, sessions: [late] },
+    { person: lena, sessions: [late] },
+  ]);
+});
+
 test("finds nothing for a blank query", () => {
-  expect(searchIds([{}], " \t")).toEqual([]);
+  const search = createSearch(
+    sampleSchedule({
+      rooms: [{ id: "r1", name: "Saal 1", type: "OTHER" }],
+      sessions: [
+        sampleSession({ roomId: "r1", people: [{ id: "p1", name: "Ada" }] }),
+      ],
+    }),
+  );
+
+  expect(search(" \t")).toEqual({ rooms: [], people: [], sessions: [] });
 });

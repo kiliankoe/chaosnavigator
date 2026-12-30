@@ -1,4 +1,12 @@
-import type { Schedule, Session } from "./schedule";
+import { roomColumns } from "@/calendar/layout";
+import { type FoundPerson, peopleOf } from "./people";
+import type { Room, Schedule, Session } from "./schedule";
+
+export type SearchResults = {
+  rooms: Room[];
+  people: FoundPerson[];
+  sessions: Session[];
+};
 
 function normalize(text: string): string {
   return text
@@ -35,14 +43,27 @@ export function searchNames<T>(
 }
 
 /**
- * Prepares a search over all sessions, including those without a room.
+ * Prepares a search over all sessions, including those without a room, and over
+ * the names of people and of rooms that have sessions.
  *
  * A session matches when every word of the query occurs somewhere in its
  * title, subtitle, people, place, track, abstract or description. Case and
  * diacritics do not matter. Sessions with all words in the title come first,
  * and within both groups the order is by start. A blank query finds nothing.
  */
-export function createSearch(schedule: Schedule): (query: string) => Session[] {
+export function createSearch(
+  schedule: Schedule,
+): (query: string) => SearchResults {
+  const searchRooms = searchNames(
+    roomColumns(schedule).map(({ room }) => room),
+    ({ name }) => name,
+  );
+  const searchPeople = searchNames(
+    [...peopleOf(schedule).values()].sort((a, b) =>
+      a.person.name.localeCompare(b.person.name),
+    ),
+    ({ person }) => person.name,
+  );
   const entries = [...schedule.sessions]
     .sort((a, b) => a.start - b.start)
     .map((session) => ({
@@ -63,7 +84,7 @@ export function createSearch(schedule: Schedule): (query: string) => Session[] {
 
   return (query) => {
     const words = normalize(query).split(/\s+/).filter(Boolean);
-    if (words.length === 0) return [];
+    if (words.length === 0) return { rooms: [], people: [], sessions: [] };
 
     const inTitle: Session[] = [];
     const elsewhere: Session[] = [];
@@ -72,6 +93,10 @@ export function createSearch(schedule: Schedule): (query: string) => Session[] {
       else if (words.every((word) => text.includes(word)))
         elsewhere.push(session);
     }
-    return [...inTitle, ...elsewhere];
+    return {
+      rooms: searchRooms(query),
+      people: searchPeople(query),
+      sessions: [...inTitle, ...elsewhere],
+    };
   };
 }
