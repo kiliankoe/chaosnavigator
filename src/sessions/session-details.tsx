@@ -1,4 +1,9 @@
-import { useLocalSearchParams, useRouter, useTheme } from "expo-router";
+import {
+  useLocalSearchParams,
+  useNavigation,
+  useRouter,
+  useTheme,
+} from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { BesideTabBar } from "@/components/beside-tab-bar";
 import { Markdown } from "@/components/markdown";
@@ -9,9 +14,13 @@ import { formatPeriod } from "@/schedule/format";
 import type { Session } from "@/schedule/schedule";
 import { useSchedule } from "@/schedule/use-schedule";
 
+// Expo Router does not export the type of its stack navigation.
+type StackNavigation = { popToTop(): void };
+
 /** The session given by the route's `id`. */
 export function SessionDetails({ tab }: { tab: Tab }) {
   const router = useRouter();
+  const navigation = useNavigation<StackNavigation>();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { schedule } = useSchedule();
   const { colors } = useTheme();
@@ -76,12 +85,16 @@ export function SessionDetails({ tab }: { tab: Tab }) {
         <Pressable
           accessibilityRole="button"
           onPress={() => {
-            // The search then opens with its results, not with this session.
-            if (tab === "search") router.dismissAll();
             router.dismissTo({
               pathname: "/calendar",
               params: { session: session.id },
             });
+            // The search then opens with its results, not with this session.
+            // Together with the change of tabs, iOS would keep the search field
+            // on top of the calendar.
+            if (tab === "search") {
+              requestAnimationFrame(() => navigation.popToTop());
+            }
           }}
           style={({ pressed }) => [
             styles.button,
