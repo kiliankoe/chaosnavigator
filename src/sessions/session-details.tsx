@@ -1,5 +1,5 @@
-import { useLocalSearchParams, useTheme } from "expo-router";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { useLocalSearchParams, useRouter, useTheme } from "expo-router";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { BesideTabBar } from "@/components/beside-tab-bar";
 import { Markdown } from "@/components/markdown";
 import { openLink } from "@/components/open-link";
@@ -11,6 +11,7 @@ import { useSchedule } from "@/schedule/use-schedule";
 
 /** The session given by the route's `id`. */
 export function SessionDetails({ tab }: { tab: Tab }) {
+  const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { schedule } = useSchedule();
   const { colors } = useTheme();
@@ -72,6 +73,26 @@ export function SessionDetails({ tab }: { tab: Tab }) {
           </View>
         ) : null}
 
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            // The search then opens with its results, not with this session.
+            if (tab === "search") router.dismissAll();
+            router.dismissTo({
+              pathname: "/calendar",
+              params: { session: session.id },
+            });
+          }}
+          style={({ pressed }) => [
+            styles.button,
+            { opacity: pressed ? 0.5 : 1 },
+          ]}
+        >
+          <Text style={[styles.link, { color: colors.primary }]}>
+            Show in calendar
+          </Text>
+        </Pressable>
+
         {texts.map((markdown) => (
           <Markdown key={markdown} base={session.url}>
             {markdown}
@@ -116,5 +137,11 @@ const styles = StyleSheet.create({
   facts: { gap: 4 },
   people: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   fact: { fontSize: 15, opacity: 0.7 },
+  button: {
+    alignSelf: "flex-start",
+    justifyContent: "center",
+    minHeight: 44,
+    marginVertical: -8,
+  },
   link: { fontSize: 17 },
 });

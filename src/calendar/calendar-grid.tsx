@@ -1,12 +1,20 @@
+import { Image } from "expo-image";
 import { useTheme } from "expo-router";
 import {
   Fragment,
   type Ref,
+  useEffect,
   useImperativeHandle,
   useMemo,
   useState,
 } from "react";
-import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import Animated, {
   scrollTo,
   useAnimatedReaction,
@@ -20,16 +28,18 @@ import { ScrollViewMarker } from "react-native-screens/experimental";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { useNow } from "@/clock";
 import { formatTime } from "@/schedule/format";
-import type { Schedule } from "@/schedule/schedule";
+import type { Schedule, Session } from "@/schedule/schedule";
 import { HourBlock, SessionBlock } from "./blocks";
 import { HOUR_MS, pointsFor } from "./geometry";
 import {
+  columnOf,
   ELSEWHERE,
   elsewhere,
   groupByHour,
   placeInLanes,
   roomColumns,
 } from "./layout";
+import { PULSE_DELAY_MS, PULSE_MS } from "./pulse";
 import { MAX_FONT_SCALE, useGridScale } from "./use-grid-scale";
 
 const TIME_WIDTH = 48;
@@ -46,7 +56,10 @@ const STEP_HOURS = 3;
 const MAX_LANES = 2;
 
 export type CalendarGridHandle = {
-  scrollToTime(time: number, animated: boolean): void;
+  /** Keeps the position along an axis without a target. */
+  scrollTo(target: { time?: number; column?: string }, animated: boolean): void;
+  /** Scrolls to a session and lets its block pulse. */
+  showSession(session: Session): void;
 };
 
 type Props = {
@@ -54,6 +67,7 @@ type Props = {
   initialTime: number;
   /** Reports the time at the top edge, once per hour scrolled. */
   onTimeChange: (time: number) => void;
+  onPickRoom: () => void;
   ref: Ref<CalendarGridHandle>;
 };
 
@@ -82,6 +96,7 @@ export function CalendarGrid({
   schedule,
   initialTime,
   onTimeChange,
+  onPickRoom,
   ref,
 }: Props) {
   const { colors } = useTheme();
@@ -155,13 +170,44 @@ export function CalendarGrid({
     },
   );
 
+  const scrollToTarget: CalendarGridHandle["scrollTo"] = (
+    { time, column },
+    animated,
+  ) => {
+    const y = time === undefined ? null : offsetFor(time);
+    const index = columns.findIndex(({ id }) => id === column);
+    const x = index < 0 ? null : index * columnWidth;
+    scheduleOnUI(() => {
+      scrollTo(scrollRef, x ?? scrollX.get(), y ?? scrollY.get(), animated);
+    });
+  };
+
+  const [shown, setShown] = useState<Session | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: A calendar that was never open learns the tab bar's width only while it scrolls, and would stop below it.
+  useEffect(() => {
+    if (!shown) return;
+    // iOS limits the scrolling by the inset, which is only applied by then.
+    const frame = requestAnimationFrame(() =>
+      scrollToTarget(
+        { time: shown.start, column: columnOf(schedule, shown) },
+        true,
+      ),
+    );
+    // Otherwise the block would pulse again when it scrolls back into view. Far
+    // away blocks are only drawn, and start to pulse, during the scrolling.
+    const timer = setTimeout(
+      () => setShown(null),
+      2 * PULSE_DELAY_MS + PULSE_MS,
+    );
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [shown, tabBar.right]);
+
   useImperativeHandle(ref, () => ({
-    scrollToTime(time, animated) {
-      const y = offsetFor(time);
-      scheduleOnUI(() => {
-        scrollTo(scrollRef, scrollX.get(), y, animated);
-      });
-    },
+    scrollTo: scrollToTarget,
+    showSession: setShown,
   }));
 
   const headerStyle = useAnimatedStyle(() => ({
@@ -188,6 +234,26 @@ export function CalendarGrid({
 
   return (
     <View style={styles.grid}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Rooms"
+        hitSlop={8}
+        onPress={onPickRoom}
+        style={({ pressed }) => [
+          styles.rooms,
+          {
+            width: timeWidth,
+            height: headerHeight,
+            opacity: pressed ? 0.5 : 1,
+          },
+        ]}
+      >
+        <Image
+          source="sf:list.bullet"
+          tintColor={String(colors.primary)}
+          style={{ width: 18 * scale, height: 18 * scale }}
+        />
+      </Pressable>
       <View
         style={[
           styles.header,
@@ -261,6 +327,7 @@ export function CalendarGrid({
                       <SessionBlock
                         key={entry.id}
                         session={entry}
+                        pulses={entry.id === shown?.id}
                         room={name}
                         timeZone={schedule.timeZone}
                         scrollY={scrollY}
@@ -282,6 +349,9 @@ export function CalendarGrid({
                       <HourBlock
                         key={group.start}
                         group={group}
+                        pulses={group.sessions.some(
+                          ({ id }) => id === shown?.id,
+                        )}
                         column={{ id, name }}
                         timeZone={schedule.timeZone}
                         top={pointsFor(group.start - start, scale)}
@@ -347,6 +417,12 @@ const NOW_COLOR = "#ff3b30";
 
 const styles = StyleSheet.create({
   grid: { flex: 1 },
+  rooms: {
+    position: "absolute",
+    zIndex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   header: {
     overflow: "hidden",
     borderBottomWidth: StyleSheet.hairlineWidth,

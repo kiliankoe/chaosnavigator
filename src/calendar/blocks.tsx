@@ -10,6 +10,7 @@ import { formatTime } from "@/schedule/format";
 import type { Session } from "@/schedule/schedule";
 import { HOUR_MS, pointsFor } from "./geometry";
 import type { HourGroup } from "./layout";
+import { PULSE_DELAY_MS, PULSE_MS } from "./pulse";
 import { MAX_FONT_SCALE, useGridScale } from "./use-grid-scale";
 
 const LINE_HEIGHT = 15;
@@ -21,12 +22,14 @@ type Position = { top: number; left: number; width: number };
 // Scrolling renders the grid again in steps, mostly with the same blocks.
 export const SessionBlock = memo(function SessionBlock({
   session,
+  pulses,
   room,
   timeZone,
   scrollY,
   ...position
 }: Position & {
   session: Session;
+  pulses: boolean;
   room: string;
   timeZone: string;
   scrollY: SharedValue<number>;
@@ -38,6 +41,7 @@ export const SessionBlock = memo(function SessionBlock({
   return (
     <Block
       {...position}
+      pulses={pulses}
       duration={session.end - session.start}
       scrollY={scrollY}
       color={session.track?.color ?? NEUTRAL_COLOR}
@@ -55,11 +59,13 @@ export const SessionBlock = memo(function SessionBlock({
 /** Stands for all sessions of a column within one hour. */
 export function HourBlock({
   group,
+  pulses,
   column,
   timeZone,
   ...position
 }: Position & {
   group: HourGroup;
+  pulses: boolean;
   column: { id: string; name: string };
   timeZone: string;
 }) {
@@ -76,6 +82,7 @@ export function HourBlock({
   return (
     <Block
       {...position}
+      pulses={pulses}
       duration={HOUR_MS}
       color={NEUTRAL_COLOR}
       label={`${count}, ${column.name}, ${formatTime(group.start, timeZone)}`}
@@ -94,6 +101,7 @@ function Block({
   top,
   left,
   width,
+  pulses,
   duration,
   scrollY,
   color,
@@ -103,6 +111,7 @@ function Block({
   time,
   people,
 }: Position & {
+  pulses: boolean;
   duration: number;
   scrollY?: SharedValue<number>;
   color: string;
@@ -143,6 +152,13 @@ function Block({
   );
 
   return (
+    <Animated.View
+      style={[
+        styles.position,
+        { top: top + 1, left: left + 1, width: width - 2, height },
+        pulses && styles.pulse,
+      ]}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
@@ -150,10 +166,6 @@ function Block({
         style={({ pressed }) => [
           styles.block,
           {
-            top: top + 1,
-            left: left + 1,
-            width: width - 2,
-            height,
             // Opaque, so that hour lines do not run through the text.
             backgroundColor: colors.card,
             opacity: pressed ? 0.6 : 1,
@@ -175,6 +187,7 @@ function Block({
           content
         )}
       </Pressable>
+    </Animated.View>
   );
 }
 
@@ -213,8 +226,17 @@ function Sticky({
 }
 
 const styles = StyleSheet.create({
+  position: { position: "absolute" },
+  pulse: {
+    // Above the neighbors it grows over.
+    zIndex: 1,
+    animationName: { "50%": { transform: [{ scale: 1.12 }] } },
+    animationDelay: PULSE_DELAY_MS,
+    animationDuration: PULSE_MS,
+    animationTimingFunction: "ease-in-out",
+  },
   block: {
-    position: "absolute",
+    flex: 1,
     flexDirection: "row",
     borderRadius: 6,
     borderCurve: "continuous",

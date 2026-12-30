@@ -11,6 +11,15 @@ export default function CalendarLayout() {
       <Stack.Screen name="[id]" options={{ title: "" }} />
       <Stack.Screen name="hour" options={{ title: "" }} />
       <Stack.Screen name="person/[id]" options={{ title: "" }} />
+      <Stack.Screen
+        name="rooms"
+        options={{
+          title: "Rooms",
+          presentation: "formSheet",
+          sheetAllowedDetents: [0.6, 1],
+          sheetGrabberVisible: true,
+        }}
+      />
     </Stack>
   );
 }

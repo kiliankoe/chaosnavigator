@@ -8,6 +8,33 @@ function normalize(text: string): string {
 }
 
 /**
+ * Prepares a search for names that contain every word of the query. Names that
+ * begin with the query come first. A blank query finds everything.
+ */
+export function searchNames<T>(
+  items: T[],
+  nameOf: (item: T) => string,
+): (query: string) => T[] {
+  const entries = items.map((item) => ({
+    item,
+    name: normalize(nameOf(item)),
+  }));
+
+  return (query) => {
+    const text = normalize(query).trim();
+    const words = text.split(/\s+/);
+    const found = entries.filter(({ name }) =>
+      words.every((word) => name.includes(word)),
+    );
+    const isStart = ({ name }: { name: string }) => name.startsWith(text);
+    return [
+      ...found.filter(isStart),
+      ...found.filter((entry) => !isStart(entry)),
+    ].map(({ item }) => item);
+  };
+}
+
+/**
  * Prepares a search over all sessions, including those without a room.
  *
  * A session matches when every word of the query occurs somewhere in its

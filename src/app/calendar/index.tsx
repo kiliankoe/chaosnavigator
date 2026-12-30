@@ -1,5 +1,5 @@
 import SegmentedControl from "@react-native-segmented-control/segmented-control";
-import { useNavigation } from "expo-router";
+import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { AppState, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-screens/experimental";
@@ -38,10 +38,21 @@ function Calendar({ schedule }: { schedule: Schedule }) {
       navigation.getParent<TabNavigation>()?.addListener("tabPress", () => {
         // Still false when the press opens the tab or returns to the calendar.
         if (!navigation.isFocused()) return;
-        grid.current?.scrollToTime(openingTime(schedule, now()), true);
+        grid.current?.scrollTo({ time: openingTime(schedule, now()) }, true);
       }),
     [navigation, schedule],
   );
+
+  const router = useRouter();
+  const target = useLocalSearchParams<{ column?: string; session?: string }>();
+  useEffect(() => {
+    if (!target.column && !target.session) return;
+    const session = schedule.sessions.find(({ id }) => id === target.session);
+    if (session) grid.current?.showSession(session);
+    else grid.current?.scrollTo({ column: target.column }, true);
+    // Otherwise the same target could not be chosen again.
+    router.setParams({ column: undefined, session: undefined });
+  }, [target.column, target.session, schedule, router]);
 
   const day = dayAt(schedule.days, visibleTime);
 
@@ -51,7 +62,7 @@ function Calendar({ schedule }: { schedule: Schedule }) {
       if (state === "background") leftAt = Date.now();
       if (state !== "active" || leftAt === null) return;
       if (Date.now() - leftAt > LONG_ABSENCE_MS) {
-        grid.current?.scrollToTime(openingTime(schedule, now()), false);
+        grid.current?.scrollTo({ time: openingTime(schedule, now()) }, false);
       }
       leftAt = null;
     });
@@ -69,7 +80,10 @@ function Calendar({ schedule }: { schedule: Schedule }) {
           onChange={(event) => {
             const next = schedule.days[event.nativeEvent.selectedSegmentIndex];
             if (!next) return;
-            grid.current?.scrollToTime(programStart(schedule, next), true);
+            grid.current?.scrollTo(
+              { time: programStart(schedule, next) },
+              true,
+            );
           }}
         />
       </SafeAreaView>
@@ -78,6 +92,7 @@ function Calendar({ schedule }: { schedule: Schedule }) {
         schedule={schedule}
         initialTime={initialTime}
         onTimeChange={setVisibleTime}
+        onPickRoom={() => router.push("/calendar/rooms")}
       />
     </SafeAreaView>
   );
