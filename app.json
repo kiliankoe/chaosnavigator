@@ -7,12 +7,12 @@
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "de.kilko.congressnavigator",
+      "bundleIdentifier": "de.kilko.chaosnavigator",
       "icon": "./assets/app.icon",
       "supportsTablet": true
     },
     "android": {
-      "package": "de.kilko.congressnavigator"
+      "package": "de.kilko.chaosnavigator"
     },
     "plugins": ["expo-router", "expo-image"],
     "experiments": {
