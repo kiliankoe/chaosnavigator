@@ -1,0 +1,131 @@
+import type {
+  Day,
+  Room,
+  RoomType,
+  Schedule,
+  Session,
+} from "@/schedule/schedule";
+import { HOUR_MS } from "./geometry";
+
+/** Any calendar entry. Both times are milliseconds since the epoch. */
+export type TimeSpan = { start: number; end: number };
+
+/** `lane` counts from 0. All entries of an overlapping cluster share `lanes`. */
+export type Placed<T> = { entry: T; lane: number; lanes: number };
+
+/**
+ * Places the entries of one column side by side where they overlap.
+ *
+ * A cluster is a group of entries connected through overlaps. Entries that
+ * only touch do not overlap. Each cluster uses as few lanes as possible.
+ * The result is ordered by start.
+ */
+export function placeInLanes<T extends TimeSpan>(entries: T[]): Placed<T>[] {
+  const placed: Placed<T>[] = [];
+  let cluster: Placed<T>[] = [];
+  let laneEnds: number[] = [];
+
+  const closeCluster = () => {
+    for (const member of cluster) member.lanes = laneEnds.length;
+    placed.push(...cluster);
+    cluster = [];
+    laneEnds = [];
+  };
+
+  for (const entry of [...entries].sort((a, b) => a.start - b.start)) {
+    if (laneEnds.every((end) => end <= entry.start)) closeCluster();
+    const free = laneEnds.findIndex((end) => end <= entry.start);
+    const lane = free === -1 ? laneEnds.length : free;
+    laneEnds[lane] = entry.end;
+    cluster.push({ entry, lane, lanes: 0 });
+  }
+  closeCluster();
+  return placed;
+}
+
+const ROOM_TYPES: RoomType[] = ["LECTURE_HALL", "STAGE", "WORKSHOP", "OTHER"];
+
+function groupBy<K, T>(items: T[], keyOf: (item: T) => K): Map<K, T[]> {
+  const groups = new Map<K, T[]>();
+  for (const item of items) {
+    const key = keyOf(item);
+    const group = groups.get(key);
+    if (group) group.push(item);
+    else groups.set(key, [item]);
+  }
+  return groups;
+}
+
+export type RoomColumn = { room: Room; sessions: Session[] };
+
+/**
+ * One column per room that has sessions: lecture halls first, then stages,
+ * workshop rooms and others. Within a type, the schedule's order is kept.
+ */
+export function roomColumns(schedule: Schedule): RoomColumn[] {
+  const byRoom = groupBy(schedule.sessions, ({ roomId }) => roomId);
+  return ROOM_TYPES.flatMap((type) =>
+    schedule.rooms
+      .filter((room) => room.type === type)
+      .map((room) => ({ room, sessions: byRoom.get(room.id) ?? [] }))
+      .filter(({ sessions }) => sessions.length > 0),
+  );
+}
+
+export type HourGroup = { start: number; sessions: Session[] };
+
+/**
+ * Groups sessions by the full hour in which they start, ordered by time. Hours
+ * without sessions are left out.
+ */
+export function groupByHour(sessions: Session[]): HourGroup[] {
+  const ordered = [...sessions].sort((a, b) => a.start - b.start);
+  const byHour = groupBy(ordered, ({ start }) => start - (start % HOUR_MS));
+  return Array.from(byHour, ([start, group]) => ({ start, sessions: group }));
+}
+
+/** Takes the place of a room's ID for sessions without a room column. */
+export const ELSEWHERE = "elsewhere";
+
+/** Sessions that belong to no room column. */
+export function elsewhere(schedule: Schedule): HourGroup[] {
+  const rooms = new Set(schedule.rooms.map(({ id }) => id));
+  const sessions = schedule.sessions.filter(
+    ({ roomId }) => roomId === null || !rooms.has(roomId),
+  );
+  return groupByHour(sessions);
+}
+
+/**
+ * When the program of a day starts: with its first official session that has a
+ * room. Without one, its first session with a room counts, else the day itself.
+ * Only sessions that start within the day are considered.
+ */
+export function programStart(schedule: Schedule, day: Day): number {
+  const sessions = schedule.sessions.filter(
+    ({ roomId, start }) =>
+      roomId !== null && start >= day.start && start < day.end,
+  );
+  const official = sessions.filter(({ kind }) => kind === "official");
+  const starts = (official.length > 0 ? official : sessions).map(
+    ({ start }) => start,
+  );
+  return starts.length > 0 ? Math.min(...starts) : day.start;
+}
+
+/** The time the calendar opens at: now during the event, else day 1's program. */
+export function openingTime(schedule: Schedule, now: number): number {
+  const first = schedule.days[0];
+  const last = schedule.days.at(-1);
+  if (!first || !last) return now;
+  return now >= first.start && now < last.end
+    ? now
+    : programStart(schedule, first);
+}
+
+/** The day containing a time. Clamps to the first and last day. */
+export function dayAt(days: Day[], time: number): Day {
+  const day = days.filter(({ start }) => start <= time).at(-1) ?? days[0];
+  if (!day) throw new Error("A schedule has at least one day");
+  return day;
+}

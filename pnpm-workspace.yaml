@@ -3,3 +3,7 @@
 overrides:
   "@react-native/metro-config": 0.88.2
   react-dom: 19.3.0
+
+# It only downloads math and code highlighting, which package.json turns off.
+allowBuilds:
+  react-native-enriched-markdown: false

@@ -1,5 +1,11 @@
-import { TabStack } from "@/components/tab-stack";
+import { Stack } from "expo-router";
 
 export default function CalendarLayout() {
-  return <TabStack title="Calendar" />;
+  return (
+    <Stack>
+      <Stack.Screen name="index" options={{ title: "Calendar" }} />
+      <Stack.Screen name="[id]" options={{ title: "" }} />
+      <Stack.Screen name="hour" options={{ title: "" }} />
+    </Stack>
+  );
 }
