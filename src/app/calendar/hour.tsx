@@ -1,7 +1,8 @@
 import { Stack, useLocalSearchParams } from "expo-router";
-import { FlatList } from "react-native";
+import { SectionList } from "react-native";
 import { ELSEWHERE, elsewhere, groupByHour } from "@/calendar/layout";
 import { BesideTabBar } from "@/components/beside-tab-bar";
+import { SectionTitle } from "@/components/section-title";
 import { formatTime } from "@/schedule/format";
 import { useSchedule } from "@/schedule/use-schedule";
 import { SessionRow } from "@/sessions/session-row";
@@ -20,6 +21,10 @@ export default function HourScreen() {
           schedule.sessions.filter(({ roomId }) => roomId === params.column),
         );
   const hour = groups.find((group) => group.start === start);
+  const sections = [
+    { title: "Starting this hour", data: hour?.sessions ?? [] },
+    { title: "Already running", data: hour?.running ?? [] },
+  ].filter(({ data }) => data.length > 0);
 
   return (
     <>
@@ -29,12 +34,20 @@ export default function HourScreen() {
         }}
       />
       <BesideTabBar>
-        <FlatList
-          data={hour?.sessions}
+        <SectionList
+          sections={sections}
           keyExtractor={(session) => session.id}
           renderItem={({ item }) => (
-            <SessionRow session={item} schedule={schedule} tab="calendar" />
+            <SessionRow
+              session={item}
+              schedule={schedule}
+              tab="calendar"
+            />
           )}
+          renderSectionHeader={({ section }) => (
+            <SectionTitle>{section.title}</SectionTitle>
+          )}
+          stickySectionHeadersEnabled={false}
           contentInsetAdjustmentBehavior="automatic"
         />
       </BesideTabBar>

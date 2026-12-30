@@ -32,6 +32,7 @@ export const SessionBlock = memo(function SessionBlock({
   scrollY: SharedValue<number>;
 }) {
   const router = useRouter();
+  const time = formatTime(session.start, timeZone);
   const people = session.people.map(({ name }) => name).join(", ");
 
   return (
@@ -40,19 +41,18 @@ export const SessionBlock = memo(function SessionBlock({
       duration={session.end - session.start}
       scrollY={scrollY}
       color={session.track?.color ?? NEUTRAL_COLOR}
-      label={[session.title, people, room, formatTime(session.start, timeZone)]
-        .filter(Boolean)
-        .join(", ")}
+      label={[session.title, people, room, time].filter(Boolean).join(", ")}
       onPress={() =>
         router.push({ pathname: "/calendar/[id]", params: { id: session.id } })
       }
       text={session.title}
-      detail={people}
+      time={time}
+      people={people}
     />
   );
 });
 
-/** Stands for all sessions of a column that start within one hour. */
+/** Stands for all sessions of a column within one hour. */
 export function HourBlock({
   group,
   column,
@@ -64,22 +64,28 @@ export function HourBlock({
   timeZone: string;
 }) {
   const router = useRouter();
-  const count = group.sessions.length;
-  const title = count === 1 ? "1 session" : `${count} sessions`;
+  const { sessions, running } = group;
+  const count = [
+    sessions.length > 0 && `${sessions.length} starting`,
+    running.length > 0 && `${running.length} running`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const titles = [...sessions, ...running].map(({ title }) => title).join(", ");
 
   return (
     <Block
       {...position}
       duration={HOUR_MS}
       color={NEUTRAL_COLOR}
-      label={`${title}, ${column.name}, ${formatTime(group.start, timeZone)}`}
+      label={`${count}, ${column.name}, ${formatTime(group.start, timeZone)}`}
       onPress={() =>
         router.push({
           pathname: "/calendar/hour",
           params: { column: column.id, start: group.start },
         })
       }
-      text={`${title}\n${group.sessions.map((session) => session.title).join(", ")}`}
+      text={`${count}\n${titles}`}
     />
   );
 }
@@ -94,7 +100,8 @@ function Block({
   label,
   onPress,
   text,
-  detail,
+  time,
+  people,
 }: Position & {
   duration: number;
   scrollY?: SharedValue<number>;
@@ -102,13 +109,15 @@ function Block({
   label: string;
   onPress: () => void;
   text: string;
-  detail?: string;
+  time?: string;
+  people?: string;
 }) {
   const { colors } = useTheme();
   const scale = useGridScale();
   const height = pointsFor(duration, scale) - 2;
   const lines = Math.floor((height - 2 * PADDING) / (LINE_HEIGHT * scale));
-  const showsDetail = Boolean(detail) && lines > 1;
+  const showsDetail = time !== undefined && lines > 1;
+  const title = time && !showsDetail ? `${time} ${text}` : text;
 
   const content = (
     <View
@@ -119,7 +128,7 @@ function Block({
         numberOfLines={Math.max(1, showsDetail ? lines - 1 : lines)}
         style={[styles.text, { color: colors.text }]}
       >
-        {text}
+        {title}
       </Text>
       {showsDetail ? (
         <Text
@@ -127,45 +136,45 @@ function Block({
           numberOfLines={1}
           style={[styles.detail, { color: colors.text }]}
         >
-          {detail}
+          {[time, people].filter(Boolean).join(" · ")}
         </Text>
       ) : null}
     </View>
   );
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.block,
-        {
-          top: top + 1,
-          left: left + 1,
-          width: width - 2,
-          height,
-          // Opaque, so that hour lines do not run through the text.
-          backgroundColor: colors.card,
-          opacity: pressed ? 0.6 : 1,
-        },
-      ]}
-    >
-      <View
-        style={[
-          StyleSheet.absoluteFill,
-          { backgroundColor: color, opacity: 0.25 },
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.block,
+          {
+            top: top + 1,
+            left: left + 1,
+            width: width - 2,
+            height,
+            // Opaque, so that hour lines do not run through the text.
+            backgroundColor: colors.card,
+            opacity: pressed ? 0.6 : 1,
+          },
         ]}
-      />
-      <View style={[styles.bar, { backgroundColor: color }]} />
-      {scrollY ? (
-        <Sticky scrollY={scrollY} top={top} height={height}>
-          {content}
-        </Sticky>
-      ) : (
-        content
-      )}
-    </Pressable>
+      >
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: color, opacity: 0.25 },
+          ]}
+        />
+        <View style={[styles.bar, { backgroundColor: color }]} />
+        {scrollY ? (
+          <Sticky scrollY={scrollY} top={top} height={height}>
+            {content}
+          </Sticky>
+        ) : (
+          content
+        )}
+      </Pressable>
   );
 }
 

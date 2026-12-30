@@ -72,28 +72,52 @@ export function roomColumns(schedule: Schedule): RoomColumn[] {
   );
 }
 
-export type HourGroup = { start: number; sessions: Session[] };
+/** `sessions` start within the hour, `running` have started before it. */
+export type HourGroup = {
+  start: number;
+  sessions: Session[];
+  running: Session[];
+};
 
 /**
- * Groups sessions by the full hour in which they start, ordered by time. Hours
- * without sessions are left out.
+ * Groups sessions by full hour, ordered by time, and sessions by their start.
+ * Hours in which nothing starts or runs are left out.
  */
 export function groupByHour(sessions: Session[]): HourGroup[] {
-  const ordered = [...sessions].sort((a, b) => a.start - b.start);
-  const byHour = groupBy(ordered, ({ start }) => start - (start % HOUR_MS));
-  return Array.from(byHour, ([start, group]) => ({ start, sessions: group }));
+  const groups = new Map<number, HourGroup>();
+  const groupAt = (start: number) => {
+    const group = groups.get(start) ?? { start, sessions: [], running: [] };
+    groups.set(start, group);
+    return group;
+  };
+
+  for (const session of [...sessions].sort((a, b) => a.start - b.start)) {
+    const first = session.start - (session.start % HOUR_MS);
+    groupAt(first).sessions.push(session);
+    for (let hour = first + HOUR_MS; hour < session.end; hour += HOUR_MS) {
+      groupAt(hour).running.push(session);
+    }
+  }
+  return [...groups.values()].sort((a, b) => a.start - b.start);
 }
 
 /** Takes the place of a room's ID for sessions without a room column. */
 export const ELSEWHERE = "elsewhere";
 
+/** The column that shows a session: its room, or `ELSEWHERE`. */
+export function columnOf(schedule: Schedule, { roomId }: Session): string {
+  return schedule.rooms.some(({ id }) => id === roomId) && roomId
+    ? roomId
+    : ELSEWHERE;
+}
+
 /** Sessions that belong to no room column. */
 export function elsewhere(schedule: Schedule): HourGroup[] {
-  const rooms = new Set(schedule.rooms.map(({ id }) => id));
-  const sessions = schedule.sessions.filter(
-    ({ roomId }) => roomId === null || !rooms.has(roomId),
+  return groupByHour(
+    schedule.sessions.filter(
+      (session) => columnOf(schedule, session) === ELSEWHERE,
+    ),
   );
-  return groupByHour(sessions);
 }
 
 /**

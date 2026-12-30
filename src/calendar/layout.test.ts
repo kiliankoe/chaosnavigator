@@ -3,8 +3,11 @@ import { expect, test } from "vitest";
 import { sampleSchedule, sampleSession } from "@/schedule/sample";
 import type { Room, RoomType } from "@/schedule/schedule";
 import {
+  columnOf,
   dayAt,
+  ELSEWHERE,
   elsewhere,
+  groupByHour,
   openingTime,
   placeInLanes,
   programStart,
@@ -109,28 +112,61 @@ test("orders the columns of used rooms by type, then as in the schedule", () => 
   ]);
 });
 
-test("groups sessions without a room column by the hour they start in", () => {
-  const ten = Date.UTC(2026, 11, 27, 10);
-  const sessions = [
-    sampleSession({ id: "13:00", start: ten + 3 * hour }),
-    sampleSession({ id: "10:59", start: ten + 59 * minute }),
-    sampleSession({ id: "in hall", start: ten, roomId: "hall" }),
-    // No column shows a room missing from the schedule.
-    sampleSession({ id: "10:30", start: ten + 30 * minute, roomId: "gone" }),
-    sampleSession({ id: "11:00", start: ten + hour }),
-  ];
-
-  const groups = elsewhere(
-    sampleSchedule({ rooms: [room("hall", "LECTURE_HALL")], sessions }),
+// Quarter hours make starts and ends on the full hour likely. Distinct starts
+// leave only one valid order.
+const quarter = 15 * minute;
+const sessionsArbitrary = fc
+  .uniqueArray(
+    fc.record({ start: fc.nat(24), length: fc.integer({ min: 1, max: 14 }) }),
+    { selector: ({ start }) => start, maxLength: 8 },
+  )
+  .map((spans) =>
+    spans.map(({ start, length }) =>
+      sampleSession({
+        id: `${start}+${length}`,
+        start: start * quarter,
+        end: (start + length) * quarter,
+      }),
+    ),
   );
 
-  expect(
-    groups.map((group) => [group.start, group.sessions.map((s) => s.id)]),
-  ).toEqual([
-    [ten, ["10:30", "10:59"]],
-    [ten + hour, ["11:00"]],
-    [ten + 3 * hour, ["13:00"]],
+test("lists the sessions starting in and running into each hour", async () => {
+  await fc.assert(
+    fc.property(sessionsArbitrary, (sessions) => {
+      const byStart = [...sessions].sort((a, b) => a.start - b.start);
+      const expected = Array.from({ length: 12 }, (_, index) => {
+        const start = index * hour;
+        return {
+          start,
+          sessions: byStart.filter(
+            (session) => session.start >= start && session.start < start + hour,
+          ),
+          running: byStart.filter(
+            (session) => session.start < start && session.end > start,
+          ),
+        };
+      }).filter((group) => group.sessions.length + group.running.length > 0);
+
+      expect(groupByHour(sessions)).toEqual(expected);
+    }),
+  );
+});
+
+test("shows sessions without a known room elsewhere", () => {
+  const inHall = sampleSession({ id: "in hall", roomId: "hall" });
+  const roomless = sampleSession({ id: "roomless", start: 1, end: 2 });
+  const gone = sampleSession({ id: "gone", start: 2, end: 3, roomId: "gone" });
+  const schedule = sampleSchedule({
+    rooms: [room("hall", "LECTURE_HALL")],
+    sessions: [inHall, roomless, gone],
+  });
+
+  expect(elsewhere(schedule)).toEqual([
+    { start: 0, sessions: [roomless, gone], running: [] },
   ]);
+  expect(
+    schedule.sessions.map((session) => columnOf(schedule, session)),
+  ).toEqual(["hall", ELSEWHERE, ELSEWHERE]);
 });
 
 const eventStart = Date.parse("2026-12-27T06:00:00+01:00");

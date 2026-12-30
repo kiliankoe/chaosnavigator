@@ -69,6 +69,9 @@ const linkSchema = z.object({
   url: z.string(),
 });
 
+// Longer sessions have a mistyped date. The calendar would draw every hour.
+const MAX_DURATION_MS = 14 * 24 * 3_600_000;
+
 const eventSchema = z
   .object({
     guid: z.string(),
@@ -90,7 +93,7 @@ const eventSchema = z
     url: z.string().nullish(),
     links: listOf(linkSchema),
   })
-  .refine(({ start, end }) => start < end);
+  .refine(({ start, end }) => start < end && end - start < MAX_DURATION_MS);
 
 function isTimeZone(name: string): boolean {
   try {

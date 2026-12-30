@@ -95,6 +95,7 @@ test("leaves out broken parts and keeps the rest", () => {
       [
         sampleEvent({ guid: "no-title", title: undefined }),
         sampleEvent({ guid: "bad-time", start: "soon" }),
+        sampleEvent({ guid: "wrong-year", end: "2027-12-27T12:00:00+01:00" }),
         null,
         sampleEvent({ guid: "broken-track", track: { slug: "broken" } }),
         sampleEvent({
