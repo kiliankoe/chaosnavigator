@@ -8,7 +8,7 @@ type ScheduleState = {
   profiles: Profiles | null;
   /** The last download failed. An older schedule may still be available. */
   failed: boolean;
-  refresh: () => Promise<void>;
+  retry: () => Promise<void>;
 };
 
 export const ScheduleContext = createContext<ScheduleState | null>(null);

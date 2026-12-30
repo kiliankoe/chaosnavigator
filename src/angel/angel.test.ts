@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest";
 import type { Stored } from "@/schedule/download";
+import type { RequestLimiter } from "@/schedule/request-limiter";
 import { type AngelState, createAngel } from "./angel";
 
 const urls = {
@@ -8,6 +9,14 @@ const urls = {
 };
 type Name = keyof typeof urls;
 const key = "fake-key";
+
+const alwaysDue: RequestLimiter = {
+  run: (_name, _rule, request) =>
+    request().then(
+      () => null,
+      (error: Error) => error.message,
+    ),
+};
 
 /** What stays on the device when the app restarts. */
 function emptyDevice() {
@@ -34,6 +43,7 @@ function emptyDevice() {
       },
     },
     storages: { shifts: storageOf("shifts"), news: storageOf("news") },
+    limiter: { ...alwaysDue },
   };
   return device;
 }
@@ -121,6 +131,7 @@ function setUp() {
       urls,
       keys: device.keys,
       storages: device.storages,
+      limiter: device.limiter,
       fetch: respond,
     });
   return { device, server, start };
@@ -295,6 +306,50 @@ test("waits only for the document that is asked for", async () => {
 
   await angel.refresh("shifts");
   expect(titles(angel.current()).shifts).toEqual(["second"]);
+});
+
+test("only asks again on its own when a request is due", async () => {
+  const { angel, device, server } = await connected();
+  device.limiter.run = async (name, rule, request, force) =>
+    force ? alwaysDue.run(name, rule, request) : null;
+  server.titles = { shifts: "second", news: "second" };
+  const before = angel.current();
+
+  await angel.refresh();
+  expect(angel.current()).toBe(before);
+  await angel.refresh("news");
+  expect(titles(angel.current())).toEqual({
+    shifts: titles(before).shifts,
+    news: ["second"],
+  });
+});
+
+test("does not ask again later for a pull during a request", async () => {
+  const { angel, device, server } = await connected();
+  const answers = heldBack(server, "shifts");
+  const running = angel.refresh();
+  await vi.waitFor(() => expect(answers).toHaveLength(1));
+  const pulled = angel.refresh("shifts");
+  answers[0]?.(new Response(null, { status: 304 }));
+  await Promise.all([running, pulled]);
+
+  const forces: (boolean | undefined)[] = [];
+  device.limiter.run = async (_name, _rule, _request, force) => {
+    forces.push(force);
+    return null;
+  };
+  await angel.refresh();
+  expect(forces).toEqual([false, false]);
+});
+
+test("still knows after a restart that the key was rejected", async () => {
+  const { device, start } = await connected();
+  device.limiter.run = async () => "rejected";
+
+  const restarted = start();
+  await restarted.load();
+  await restarted.refresh();
+  expect(restarted.current().problem).toBe("rejected");
 });
 
 test("forgets everything on disconnect, even during a running refresh", async () => {

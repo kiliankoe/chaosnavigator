@@ -3,6 +3,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { useOnReturn } from "@/components/use-on-return";
 import config from "@/config/config.json";
 import { isRecorded, source } from "@/config/source";
+import { limiter } from "@/schedule/limiter";
 import { fileStorage } from "@/schedule/storage";
 import { createAngel } from "./angel";
 
@@ -29,6 +30,7 @@ export const angel = createAngel({
     shifts: fileStorage(`${PREFIX}shifts.txt`),
     news: fileStorage(`${PREFIX}news.txt`),
   },
+  limiter,
   fetch: (...request) => fetch(...request),
 });
 

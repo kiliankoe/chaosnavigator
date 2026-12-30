@@ -45,9 +45,10 @@ export async function download<T>(
   storage: Storage,
   parse: Parse<T>,
   fetch: typeof globalThis.fetch,
+  timeoutMs = TIMEOUT_MS,
 ): Promise<Version<T> | null> {
   const abort = new AbortController();
-  const timeout = setTimeout(() => abort.abort(), TIMEOUT_MS);
+  const timeout = setTimeout(() => abort.abort(), timeoutMs);
   try {
     const response = await fetch(url, {
       headers: etag ? { "If-None-Match": etag } : {},

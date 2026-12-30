@@ -11,7 +11,7 @@ import { BesideTabBar } from "./beside-tab-bar";
 
 /** Stands in for a screen until there is a schedule to show. */
 export function ScheduleLoading() {
-  const { failed, refresh } = useSchedule();
+  const { failed, retry } = useSchedule();
   const { colors } = useTheme();
 
   return (
@@ -22,7 +22,7 @@ export function ScheduleLoading() {
             <Text style={[styles.message, { color: colors.text }]}>
               The schedule could not be loaded.
             </Text>
-            <Button title="Try again" onPress={refresh} />
+            <Button title="Try again" onPress={retry} />
           </>
         ) : (
           <ActivityIndicator />

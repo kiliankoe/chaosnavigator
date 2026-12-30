@@ -7,6 +7,7 @@ import {
   type Stored,
   type Version,
 } from "@/schedule/download";
+import type { RequestLimiter } from "@/schedule/request-limiter";
 import { type News, parseNews } from "./news";
 import { parseShifts, type Shift } from "./shifts";
 
@@ -45,8 +46,9 @@ export type Angel = {
   /** Reads the key and what is stored, without downloading. */
   load(): Promise<void>;
   /**
-   * Downloads all if connected. Joins a running refresh. Resolves when all is
-   * done, or only what is awaited. Never rejects.
+   * Downloads what is due if connected. Joins a running refresh. Resolves when
+   * all is done. With `awaited`, for when someone asks for a document, that one
+   * is always downloaded, and only that one is waited for. Never rejects.
    */
   refresh(awaited?: "shifts" | "news"): Promise<void>;
   /**
@@ -57,6 +59,10 @@ export type Angel = {
   /** Forgets the key and all content. Rejects if some stays on the device. */
   disconnect(): Promise<void>;
 };
+
+// Pulling down the list asks at any time.
+const SHIFTS_MAX_AGE_MS = 5 * 60_000;
+const NEWS_MAX_AGE_MS = 15 * 60_000;
 
 const DISCONNECTED: AngelState = {
   connected: false,
@@ -71,11 +77,13 @@ export function createAngel({
   urls,
   keys,
   storages,
+  limiter,
   fetch,
 }: {
   urls: { shifts: string; news: string };
   keys: KeyStore;
   storages: { shifts: RemovableStorage; news: RemovableStorage };
+  limiter: RequestLimiter;
   fetch: typeof globalThis.fetch;
 }): Angel {
   let state: AngelState = { ...DISCONNECTED, connected: null };
@@ -99,6 +107,7 @@ export function createAngel({
   /** A download that needs the key. */
   const createDocument = <T>(
     url: string,
+    maxAge: number,
     storage: RemovableStorage,
     parse: Parse<T>,
     show: (content: T) => void,
@@ -107,6 +116,8 @@ export function createAngel({
     let etag: string | null = null;
     let refreshing: Promise<void> | null = null;
     let requested = false;
+    let forced = false;
+    let hasContent = false;
 
     /** Without a version when nothing changed since the last one. */
     const fetchVersion = async (key: string) => {
@@ -154,6 +165,7 @@ export function createAngel({
     const keep = async (version: Version<T>, body: Stored) => {
       const used = connection;
       etag = version.etag;
+      hasContent = true;
       show(version.content);
       // Without space to store it, the content is still worth showing.
       await changeDevice(async () => {
@@ -161,40 +173,82 @@ export function createAngel({
       }).catch(() => undefined);
     };
 
-    /** Resolves to the problem, if any. */
-    const refreshOnce = async () => {
-      if (!connection) return null;
-      const used = connection;
-      const { problem, version, body } = await fetchVersion(used.key);
-      // Disconnected meanwhile.
-      if (connection !== used) return null;
-      if (version && body) await keep(version, body);
-      return problem;
+    /** Resolves to the last problem, if any, even if nothing is sent now. */
+    const ask = async (
+      request: () => Promise<Problem | null>,
+      force: boolean,
+    ): Promise<Problem | null> => {
+      const error = await limiter.run(
+        url,
+        { maxAge, isMissing: !hasContent },
+        async () => {
+          const problem = await request();
+          if (problem) throw new Error(problem);
+        },
+        force,
+      );
+      if (error === null) return null;
+      return error === "rejected" ? "rejected" : "failed";
     };
 
     const refreshRequested = async () => {
       let problem: Problem | null = null;
+      let wasSent = false;
       // iOS suspends a download with the app. When it fails after the return,
       // the refresh requested by returning takes its place.
       do {
+        const force = forced || wasSent;
         requested = false;
-        problem = await refreshOnce();
-      } while (requested && problem);
+        forced = false;
+        wasSent = false;
+        const used = connection;
+        if (!used) return null;
+        problem = await ask(async () => {
+          wasSent = true;
+          const update = await fetchVersion(used.key);
+          // Disconnected meanwhile.
+          if (connection !== used) return null;
+          if (update.version && update.body) {
+            await keep(update.version, update.body);
+          }
+          return update.problem;
+        }, force);
+      } while (requested && (wasSent ? problem !== null : forced));
+      // What was asked for during the last request is answered by it.
+      forced = false;
       return problem;
     };
 
     return {
-      fetchVersion,
       keep,
+
+      /** Asks with a key that is not in use yet. */
+      async tryKey(key: string) {
+        let version: Version<T> | null = null;
+        let body: Stored | null = null;
+        const problem = await ask(async () => {
+          const update = await fetchVersion(key);
+          ({ version, body } = update);
+          return update.problem;
+        }, true);
+        return {
+          problem,
+          version: version as Version<T> | null,
+          body: body as Stored | null,
+        };
+      },
 
       async load() {
         const stored = await loadStored(storage, parse);
         etag = stored?.etag ?? null;
+        hasContent = stored !== null;
         return stored?.content ?? null;
       },
 
-      refresh() {
+      /** `force` asks the server even if no request is due. */
+      refresh(force = false) {
         requested = true;
+        forced ||= force;
         if (refreshing) return refreshing;
         const run = refreshRequested().then((problem) => {
           // Disconnected meanwhile.
@@ -209,6 +263,9 @@ export function createAngel({
       /** A new connection starts over, without waiting for old requests. */
       reset() {
         etag = null;
+        hasContent = false;
+        requested = false;
+        forced = false;
         refreshing = null;
       },
     };
@@ -216,6 +273,7 @@ export function createAngel({
 
   const shiftDocument = createDocument(
     urls.shifts,
+    SHIFTS_MAX_AGE_MS,
     storages.shifts,
     fromJson(parseShifts),
     (shifts) => update({ shifts }),
@@ -225,6 +283,7 @@ export function createAngel({
   );
   const newsDocument = createDocument(
     urls.news,
+    NEWS_MAX_AGE_MS,
     storages.news,
     parseNews,
     (news) => update({ news }),
@@ -259,14 +318,14 @@ export function createAngel({
     },
 
     async refresh(awaited) {
-      const shifts = shiftDocument.refresh();
-      const news = newsDocument.refresh();
+      const shifts = shiftDocument.refresh(awaited === "shifts");
+      const news = newsDocument.refresh(awaited === "news");
       if (awaited !== "news") await shifts;
       if (awaited !== "shifts") await news;
     },
 
     async connect(key) {
-      const { problem, version, body } = await shiftDocument.fetchVersion(key);
+      const { problem, version, body } = await shiftDocument.tryKey(key);
       if (problem) return problem;
       if (!version || !body) return "failed";
       try {
@@ -276,7 +335,7 @@ export function createAngel({
       }
       connection = { key };
       update({ ...DISCONNECTED, connected: true, shifts: version.content });
-      newsDocument.refresh();
+      newsDocument.refresh(true);
       await shiftDocument.keep(version, body);
       return null;
     },

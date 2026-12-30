@@ -11,6 +11,9 @@ import { ScheduleContext } from "./use-schedule";
 
 const scheduleStorage = fileStorage("schedule.txt");
 const profileStorage = fileStorage("profiles.txt");
+// The schedule changes all the time during an event, people hardly do.
+const SCHEDULE_RULE = { maxAge: 15 * 60_000 };
+const PROFILE_RULE = { maxAge: 6 * 60 * 60_000 };
 const readSchedule = fromJson(parseSchedule);
 const readProfiles = fromJson(parseProfiles);
 
@@ -20,12 +23,23 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     failed,
     load: loadSchedule,
     refresh: refreshSchedule,
-  } = useDownload(source(config.scheduleUrl), scheduleStorage, readSchedule);
+    retry,
+  } = useDownload(
+    source(config.scheduleUrl),
+    scheduleStorage,
+    readSchedule,
+    SCHEDULE_RULE,
+  );
   const {
     content: profiles,
     load: loadProfiles,
     refresh: refreshProfiles,
-  } = useDownload(source(config.profilesUrl), profileStorage, readProfiles);
+  } = useDownload(
+    source(config.profilesUrl),
+    profileStorage,
+    readProfiles,
+    PROFILE_RULE,
+  );
 
   const refresh = useCallback(async () => {
     // One after the other, so that the schedule gets all of a slow network.
@@ -41,7 +55,7 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
   useOnReturn(refresh);
 
   return (
-    <ScheduleContext value={{ schedule, profiles, failed, refresh }}>
+    <ScheduleContext value={{ schedule, profiles, failed, retry }}>
       {children}
     </ScheduleContext>
   );
