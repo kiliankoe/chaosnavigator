@@ -46,6 +46,7 @@ import {
   isInCalendar,
   occupying,
   placeInLanes,
+  pointsOutRefusals,
   roomColumns,
 } from "./layout";
 import { PULSE_DELAY_MS, PULSE_MS } from "./pulse";
@@ -94,9 +95,13 @@ function columnsOf(schedule: Schedule) {
     ({ room: { id, name }, sessions }) => {
       const placed = placeInLanes(sessions);
       const isCrowded = placed.some(({ lanes }) => lanes > MAX_LANES);
-      return isCrowded
-        ? { id, name, placed: [], groups: groupByHour(sessions) }
-        : { id, name, placed, groups: [] };
+      return {
+        id,
+        name,
+        marksRefusals: pointsOutRefusals(sessions),
+        placed: isCrowded ? [] : placed,
+        groups: isCrowded ? groupByHour(sessions) : [],
+      };
     },
   );
   return [
@@ -104,6 +109,7 @@ function columnsOf(schedule: Schedule) {
     {
       id: ELSEWHERE,
       name: "Elsewhere",
+      marksRefusals: false,
       placed: [],
       groups: elsewhere(schedule),
     },
@@ -405,82 +411,88 @@ export function CalendarGrid({
           ))}
 
           <View style={[styles.columns, { left: timeWidth }]}>
-            {columns.map(({ id, name, placed, groups }, index) =>
-              isVisibleColumn(index) ? (
-                <Fragment key={id}>
-                  {occupied.map(({ shift, start: from, end: to }) => {
-                    if (!shift || !isVisibleTime(shift)) return null;
-                    const gap = firstGap(
-                      { start: from, end: to },
-                      [
-                        ...placed.map(({ entry }) => entry),
-                        ...groups.map((group) => ({
+            {columns.map(
+              ({ id, name, marksRefusals, placed, groups }, index) =>
+                isVisibleColumn(index) ? (
+                  <Fragment key={id}>
+                    {occupied.map(({ shift, start: from, end: to }) => {
+                      if (!shift || !isVisibleTime(shift)) return null;
+                      const gap = firstGap(
+                        { start: from, end: to },
+                        [
+                          ...placed.map(({ entry }) => entry),
+                          ...groups.map((group) => ({
+                            start: group.start,
+                            end: group.start + HOUR_MS,
+                          })),
+                        ],
+                        MIN_LABEL_MS,
+                      );
+                      return gap ? (
+                        <ShiftLabel
+                          key={shift.id}
+                          title={shift.title}
+                          duration={gap.end - gap.start}
+                          scrollY={scrollY}
+                          top={pointsFor(gap.start - start, scale)}
+                          left={index * columnWidth}
+                          width={columnWidth}
+                        />
+                      ) : null;
+                    })}
+                    {placed
+                      .filter(({ entry }) => isVisibleTime(entry))
+                      .map(({ entry, lane, lanes }) => (
+                        <SessionBlock
+                          key={entry.id}
+                          session={entry}
+                          isFavorite={favorites.has(entry.id)}
+                          isNotRecorded={
+                            marksRefusals && entry.recording === "refused"
+                          }
+                          pulses={entry.id === shown?.id}
+                          room={name}
+                          timeZone={schedule.timeZone}
+                          scrollY={scrollY}
+                          top={pointsFor(entry.start - start, scale)}
+                          left={
+                            index * columnWidth + (lane * columnWidth) / lanes
+                          }
+                          width={columnWidth / lanes}
+                        />
+                      ))}
+                    {groups
+                      .filter((group) =>
+                        isVisibleTime({
                           start: group.start,
                           end: group.start + HOUR_MS,
-                        })),
-                      ],
-                      MIN_LABEL_MS,
-                    );
-                    return gap ? (
-                      <ShiftLabel
-                        key={shift.id}
-                        title={shift.title}
-                        duration={gap.end - gap.start}
-                        scrollY={scrollY}
-                        top={pointsFor(gap.start - start, scale)}
-                        left={index * columnWidth}
-                        width={columnWidth}
-                      />
-                    ) : null;
-                  })}
-                  {placed
-                    .filter(({ entry }) => isVisibleTime(entry))
-                    .map(({ entry, lane, lanes }) => (
-                      <SessionBlock
-                        key={entry.id}
-                        session={entry}
-                        isFavorite={favorites.has(entry.id)}
-                        pulses={entry.id === shown?.id}
-                        room={name}
-                        timeZone={schedule.timeZone}
-                        scrollY={scrollY}
-                        top={pointsFor(entry.start - start, scale)}
-                        left={
-                          index * columnWidth + (lane * columnWidth) / lanes
-                        }
-                        width={columnWidth / lanes}
-                      />
-                    ))}
-                  {groups
-                    .filter((group) =>
-                      isVisibleTime({
-                        start: group.start,
-                        end: group.start + HOUR_MS,
-                      }),
-                    )
-                    .map((group) => (
-                      <HourBlock
-                        key={group.start}
-                        group={group}
-                        // One that runs for days would mark every hour.
-                        hasFavorite={
-                          group.sessions.some(({ id }) => favorites.has(id)) ||
-                          group.running.some((session) =>
-                            occupied.some(({ id }) => id === session.id),
-                          )
-                        }
-                        pulses={group.sessions.some(
-                          ({ id }) => id === shown?.id,
-                        )}
-                        column={{ id, name }}
-                        timeZone={schedule.timeZone}
-                        top={pointsFor(group.start - start, scale)}
-                        left={index * columnWidth}
-                        width={columnWidth}
-                      />
-                    ))}
-                </Fragment>
-              ) : null,
+                        }),
+                      )
+                      .map((group) => (
+                        <HourBlock
+                          key={group.start}
+                          group={group}
+                          // One that runs for days would mark every hour.
+                          hasFavorite={
+                            group.sessions.some(({ id }) =>
+                              favorites.has(id),
+                            ) ||
+                            group.running.some((session) =>
+                              occupied.some(({ id }) => id === session.id),
+                            )
+                          }
+                          pulses={group.sessions.some(
+                            ({ id }) => id === shown?.id,
+                          )}
+                          column={{ id, name }}
+                          timeZone={schedule.timeZone}
+                          top={pointsFor(group.start - start, scale)}
+                          left={index * columnWidth}
+                          width={columnWidth}
+                        />
+                      ))}
+                  </Fragment>
+                ) : null,
             )}
           </View>
 

@@ -56,6 +56,15 @@ function groupBy<K, T>(items: T[], keyOf: (item: T) => K): Map<K, T[]> {
   return groups;
 }
 
+/**
+ * Whether to point out the sessions of a room that are not recorded. Where most
+ * refuse, such as DJ sets in a lounge, nobody expects a recording.
+ */
+export function pointsOutRefusals(sessions: Session[]): boolean {
+  const refused = sessions.filter(({ recording }) => recording === "refused");
+  return refused.length > 0 && refused.length <= sessions.length / 2;
+}
+
 export type RoomColumn = { room: Room; sessions: Session[] };
 
 /**

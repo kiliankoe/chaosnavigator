@@ -126,6 +126,37 @@ test("reads where rooms are on the map and whose they are", () => {
   ]);
 });
 
+test("expects recordings only in rooms that record by default", () => {
+  const room = (guid: string, features?: unknown) => ({
+    type: "OTHER",
+    name: guid,
+    slug: guid,
+    guid,
+    features,
+  });
+  const rooms = [
+    room("default", { recording: "RECORD_BY_DEFAULT" }),
+    room("not by default", { recording: "NOT_RECORDED_BY_DEFAULT" }),
+    room("impossible", { recording: "RECORDING_NOT_POSSIBLE" }),
+    room("forbidden", { recording: "RECORDING_FORBIDDEN" }),
+    room("no recording", {}),
+    room("null", null),
+    room("missing"),
+  ];
+  const recordingsWith = (flags?: string[]) =>
+    parseSchedule(
+      sampleDocument(
+        [...rooms, null].map((room) => sampleEvent({ room, flags })),
+        { rooms },
+      ),
+    ).sessions.map((session) => session.recording);
+  const others = Array(rooms.length).fill(null);
+
+  expect(recordingsWith()).toEqual(["expected", ...others]);
+  expect(recordingsWith(["SELF_ORGANIZED"])).toEqual(["expected", ...others]);
+  expect(recordingsWith(["DO_NOT_RECORD"])).toEqual(["refused", ...others]);
+});
+
 test("leaves out broken parts and keeps the rest", () => {
   const { rooms, sessions } = parseSchedule(
     sampleDocument(

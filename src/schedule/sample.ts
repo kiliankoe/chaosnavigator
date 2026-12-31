@@ -81,6 +81,7 @@ export function sampleSession(overrides: Partial<Session> = {}): Session {
     track: null,
     url: null,
     links: [],
+    recording: null,
     ...overrides,
   };
 }

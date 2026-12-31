@@ -46,6 +46,8 @@ export type Session = {
   track: { name: string; color: string } | null;
   url: string | null;
   links: Link[];
+  /** Whether a recording can be expected. Null in rooms that record nothing. */
+  recording: "expected" | "refused" | null;
 };
 
 export type Schedule = {
@@ -113,6 +115,11 @@ const roomSchema = z
     }),
   );
 
+const recordingRoomSchema = z.object({
+  guid: z.string(),
+  features: z.object({ recording: z.literal("RECORD_BY_DEFAULT") }),
+});
+
 const trackSchema = z.object({
   slug: z.string(),
   name: z.string(),
@@ -142,6 +149,7 @@ const eventSchema = z
     track: z.object({ slug: z.string() }).nullish().catch(null),
     url: z.string().nullish(),
     links: listOf(linkSchema),
+    flags: listOf(z.string()).catch([]),
   })
   .refine(({ start, end }) => start < end && end - start < MAX_DURATION_MS);
 
@@ -176,7 +184,7 @@ const documentSchema = z.object({
       title: z.string(),
       timeZone: named.refine(({ name }) => isTimeZone(name)),
       days: z.array(daySchema).min(1),
-      rooms: listOf(roomSchema),
+      rooms: z.unknown(),
       tracks: listOf(trackSchema),
     }),
     events: z.array(z.unknown()),
@@ -203,11 +211,21 @@ export function parseSchedule(document: unknown): Schedule {
     ]),
   );
 
+  const recordingRooms = new Set(
+    listOf(recordingRoomSchema)
+      .parse(conference.rooms)
+      .map(({ guid }) => guid),
+  );
+  const recordingOf = ({ room, flags }: z.infer<typeof eventSchema>) => {
+    if (!room || !recordingRooms.has(room.guid)) return null;
+    return flags.includes("DO_NOT_RECORD") ? "refused" : "expected";
+  };
+
   return {
     title: conference.title,
     timeZone: conference.timeZone.name,
     days: conference.days,
-    rooms: conference.rooms,
+    rooms: listOf(roomSchema).parse(conference.rooms),
     sessions: events.map((event) => ({
       id: event.guid,
       title: event.title,
@@ -225,6 +243,7 @@ export function parseSchedule(document: unknown): Schedule {
       track: tracks.get(event.track?.slug ?? "") ?? null,
       url: event.url ?? null,
       links: webLinks(event),
+      recording: recordingOf(event),
     })),
   };
 }

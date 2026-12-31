@@ -14,6 +14,7 @@ import {
   occupying,
   openingTime,
   placeInLanes,
+  pointsOutRefusals,
   programStart,
   roomColumns,
   type TimeSpan,
@@ -266,6 +267,21 @@ test("counts favorites of up to 6 hours as occupying", () => {
 
   expect(occupying(schedule, favorites)).toEqual([talk, longest]);
 });
+
+test.each([
+  ["nobody refuses", ["expected", "expected"], false],
+  ["half of them refuse", ["refused", "expected"], true],
+  ["most refuse", ["refused", "expected", "refused"], false],
+] as const)(
+  "points out refused recordings if %s: %j",
+  (_, recordings, expected) => {
+    const sessions = recordings.map((recording) =>
+      sampleSession({ recording }),
+    );
+
+    expect(pointsOutRefusals(sessions)).toBe(expected);
+  },
+);
 
 test("changes the date at midnight and the day at 04:00, also outside of the event", async () => {
   await fc.assert(

@@ -27,6 +27,7 @@ type Position = { top: number; left: number; width: number };
 export const SessionBlock = memo(function SessionBlock({
   session,
   isFavorite,
+  isNotRecorded,
   pulses,
   room,
   timeZone,
@@ -35,6 +36,7 @@ export const SessionBlock = memo(function SessionBlock({
 }: Position & {
   session: Session;
   isFavorite: boolean;
+  isNotRecorded: boolean;
   pulses: boolean;
   room: string;
   timeZone: string;
@@ -52,7 +54,15 @@ export const SessionBlock = memo(function SessionBlock({
       scrollY={scrollY}
       color={session.track?.color ?? NEUTRAL_COLOR}
       isFavorite={isFavorite}
-      label={[session.title, isFavorite && "favorite", people, room, time]
+      isNotRecorded={isNotRecorded}
+      label={[
+        session.title,
+        isFavorite && "favorite",
+        people,
+        room,
+        time,
+        isNotRecorded && "not recorded",
+      ]
         .filter(Boolean)
         .join(", ")}
       text={session.title}
@@ -168,6 +178,7 @@ function Block({
   scrollY,
   color,
   isFavorite,
+  isNotRecorded = false,
   label,
   onPress,
   text,
@@ -181,6 +192,7 @@ function Block({
   scrollY?: SharedValue<number>;
   color: string;
   isFavorite: boolean;
+  isNotRecorded?: boolean;
   label: string;
   onPress?: () => void;
   text: string;
@@ -192,6 +204,7 @@ function Block({
   const height = pointsFor(duration, scale) - 2;
   const lines = Math.floor((height - 2 * PADDING) / (LINE_HEIGHT * scale));
   const showsDetail = time !== undefined && lines > 1;
+  const marks = Number(isFavorite) + Number(isNotRecorded);
   const title = time && !showsDetail ? `${time} ${text}` : text;
 
   const content = (
@@ -199,7 +212,7 @@ function Block({
       style={[
         styles.content,
         { paddingVertical: lines < 1 ? 0 : PADDING },
-        isFavorite && { paddingRight: 5 + 13 * scale },
+        marks > 0 && { paddingRight: 5 + 13 * scale * marks },
       ]}
     >
       <Text
@@ -218,14 +231,22 @@ function Block({
           {[time, people].filter(Boolean).join(" · ")}
         </Text>
       ) : null}
-      {isFavorite ? (
+      {marks > 0 ? (
         <View
           style={[
-            styles.star,
+            styles.marks,
             { top: lines < 1 ? 1 : PADDING + ((LINE_HEIGHT - 11) / 2) * scale },
           ]}
         >
-          <FavoriteStar size={11 * scale} />
+          {isNotRecorded ? (
+            <Image
+              source="sf:video.slash.fill"
+              tintColor={String(colors.text)}
+              contentFit="contain"
+              style={{ width: 11 * scale, height: 11 * scale, opacity: 0.6 }}
+            />
+          ) : null}
+          {isFavorite ? <FavoriteStar size={11 * scale} /> : null}
         </View>
       ) : null}
     </View>
@@ -339,7 +360,7 @@ const styles = StyleSheet.create({
   bar: { width: 3 },
   sticky: { flex: 1, flexDirection: "row", alignSelf: "flex-start" },
   content: { flex: 1, paddingHorizontal: 5 },
-  star: { position: "absolute", right: 4 },
+  marks: { position: "absolute", right: 4, flexDirection: "row", gap: 2 },
   label: {
     flex: 1,
     flexDirection: "row",
