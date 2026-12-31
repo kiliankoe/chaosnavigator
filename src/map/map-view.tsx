@@ -17,6 +17,7 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+import { useMapColors } from "./colors";
 import { GridLines, GridNames } from "./grid-view";
 import { chooseLabels, LINE_HEIGHT, linesOf, sizeOf } from "./labels";
 import { SHEET_HEIGHT } from "./layout";
@@ -48,11 +49,6 @@ const COARSER_BY = 2;
 const openTiles = createTileServer(Math.random);
 // Without c3nav's permission they fail while the others are fine.
 const restrictedTiles = createTileServer(Math.random);
-
-// The colors of c3nav's website. The map is light in dark mode, too.
-const GROUND = "#dcdcdc";
-const LABEL_COLOR = "#525862";
-const LABEL_BACKGROUND = "rgba(255, 255, 255, 0.6)";
 
 /** A place is shown together with at least this much around it. */
 const SURROUNDINGS_METERS = 60;
@@ -108,10 +104,11 @@ export function MapView({ isVisible, ...props }: Props) {
     return () => clearTimeout(timer);
   }, [isVisible]);
   const [size, setSize] = useState<{ width: number; height: number }>();
+  const { ground } = useMapColors();
 
   return (
     <View
-      style={styles.map}
+      style={[styles.map, { backgroundColor: ground }]}
       onLayout={({ nativeEvent: { layout } }) => {
         setSize({ width: layout.width, height: layout.height });
       }}
@@ -150,6 +147,14 @@ function ZoomableMap({
   canAnimate: boolean;
   size: { width: number; height: number };
 }) {
+  const colors = useMapColors();
+  // c3nav veils the level below those in between, such as "0.5".
+  const isVeiled = /^-?\d+\.\d+$/.test(level.index);
+  const darkPrefix = colors.isDark
+    ? isVeiled
+      ? "dark-veiled-"
+      : "dark-"
+    : null;
   const width = (bounds.right - bounds.left) * POINTS_PER_METER;
   const height = (bounds.top - bounds.bottom) * POINTS_PER_METER;
   const minScale = Math.min(size.width / width, size.height / height);
@@ -377,7 +382,7 @@ function ZoomableMap({
     <>
       <Animated.ScrollView
         ref={scrollRef}
-        style={styles.map}
+        style={[styles.map, { backgroundColor: colors.ground }]}
         contentContainerStyle={{ width, height }}
         minimumZoomScale={minScale}
         maximumZoomScale={2 ** (MAX_ZOOM - MAX_TILE_ZOOM)}
@@ -404,6 +409,7 @@ function ZoomableMap({
               url={`${tileServer}${address}.webp`}
               cacheKey={`${tileServer}${address}@${version}`}
               isRestricted={level.isRestricted}
+              darkPrefix={darkPrefix}
               priority={priority}
               position={{
                 left: (left - bounds.left) * POINTS_PER_METER,
@@ -460,6 +466,8 @@ function ZoomableMap({
                   style={[
                     styles.text,
                     {
+                      color: colors.label,
+                      backgroundColor: colors.labelBackground,
                       fontSize: label.fontSize,
                       lineHeight: label.fontSize * LINE_HEIGHT,
                     },
@@ -520,6 +528,8 @@ type TileImageProps = {
   url: string;
   cacheKey: string;
   isRestricted: boolean;
+  /** Leads to the loader in `modules/dark-tiles`, null for a light map. */
+  darkPrefix: string | null;
   priority: Priority;
   position: { left: number; top: number; width: number; height: number };
 };
@@ -532,10 +542,13 @@ function TileImage({
   url,
   cacheKey,
   isRestricted,
+  darkPrefix,
   priority,
   position,
 }: TileImageProps) {
   const server = isRestricted ? restrictedTiles : openTiles;
+  const isDark = darkPrefix !== null;
+  const prefix = darkPrefix ?? "";
   const image = useRef<Image>(null);
   const isGone = useRef(false);
   const [mayLoad, setMayLoad] = useState(
@@ -578,13 +591,29 @@ function TileImage({
     };
   }, [mayLoad, tile, cacheKey]);
 
+  // Dark tiles only tell this by their progress.
+  const hasProgress = useRef(false);
+
   return (
     <Image
       ref={image}
-      source={mayLoad ? { uri: url, cacheKey } : null}
+      source={
+        mayLoad
+          ? { uri: `${prefix}${url}`, cacheKey: `${prefix}${cacheKey}` }
+          : null
+      }
+      // The module stores the light original instead.
+      cachePolicy={isDark ? "none" : "disk"}
       priority={priority}
+      onProgress={() => {
+        hasProgress.current = true;
+      }}
       onLoad={({ cacheType }) => {
-        if (cacheType === "none") tile.succeeded();
+        const isDownloaded = isDark
+          ? hasProgress.current
+          : cacheType === "none";
+        hasProgress.current = false;
+        if (isDownloaded) tile.succeeded();
         else tile.stop();
       }}
       onError={() => {
@@ -647,7 +676,7 @@ function contains(area: Bounds, { x, y }: { x: number; y: number }) {
 }
 
 const styles = StyleSheet.create({
-  map: { flex: 1, backgroundColor: GROUND },
+  map: { flex: 1 },
   placed: { position: "absolute" },
   marker: {
     width: PIN.width,
@@ -664,7 +693,5 @@ const styles = StyleSheet.create({
   },
   text: {
     paddingHorizontal: 2,
-    color: LABEL_COLOR,
-    backgroundColor: LABEL_BACKGROUND,
   },
 });

@@ -3,14 +3,12 @@ import Animated, {
   type SharedValue,
   useAnimatedStyle,
 } from "react-native-reanimated";
+import { useMapColors } from "./colors";
 import type { Bounds, Level, Point, Position } from "./map";
 import { linesOn } from "./route";
 
 const WIDTH = 6;
 const START_SIZE = 16;
-const COLOR = "#007aff";
-/** For the parts on other levels. */
-const FAINT_COLOR = "#a9c8ea";
 
 type Props = {
   path: Position[];
@@ -29,6 +27,7 @@ export function RouteLine({
   pointsPerMeter,
   scale,
 }: Props) {
+  const colors = useMapColors();
   // Keep their width while the content around them zooms.
   const lineStyle = useAnimatedStyle(() => ({
     transform: [{ scaleY: 1 / scale.get() }],
@@ -50,7 +49,7 @@ export function RouteLine({
       {lines.map(({ from, to, isOnLevel }, index) => {
         const a = place(from);
         const b = place(to);
-        const backgroundColor = isOnLevel ? COLOR : FAINT_COLOR;
+        const backgroundColor = isOnLevel ? colors.route : colors.faintRoute;
         return (
           <View
             // biome-ignore lint/suspicious/noArrayIndexKey: The lines of a route never change.
@@ -81,7 +80,11 @@ export function RouteLine({
         <Animated.View
           style={[
             styles.start,
-            { left: start.x - START_SIZE / 2, top: start.y - START_SIZE / 2 },
+            {
+              left: start.x - START_SIZE / 2,
+              top: start.y - START_SIZE / 2,
+              borderColor: colors.route,
+            },
             dotStyle,
           ]}
         />
@@ -106,7 +109,6 @@ const styles = StyleSheet.create({
     height: START_SIZE,
     borderRadius: START_SIZE / 2,
     borderWidth: 4,
-    borderColor: COLOR,
     backgroundColor: "#ffffff",
   },
 });

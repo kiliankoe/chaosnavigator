@@ -3,12 +3,9 @@ import Animated, {
   type SharedValue,
   useAnimatedStyle,
 } from "react-native-reanimated";
+import { useMapColors } from "./colors";
 import { GRID_BAR } from "./layout";
 import type { Bounds, Grid, Strip } from "./map";
-
-// c3nav's own colors.
-const LINE_COLOR = "rgba(0, 0, 0, 0.2)";
-const NAME_COLOR = "rgba(0, 0, 0, 0.6)";
 
 /** Names that would get closer together are left out. */
 const MIN_DISTANCE = 30;
@@ -23,6 +20,7 @@ type LinesProps = {
 
 /** Goes into the content of the scroll view, so that it moves with the map. */
 export function GridLines({ grid, bounds, pointsPerMeter, scale }: LinesProps) {
+  const backgroundColor = useMapColors().gridLine;
   // Keeps the lines at their width while the content around them zooms.
   const columnStyle = useAnimatedStyle(() => ({
     transform: [{ scaleX: 1 / scale.get() }],
@@ -47,6 +45,7 @@ export function GridLines({ grid, bounds, pointsPerMeter, scale }: LinesProps) {
               top: -height,
               width: 1,
               height: 3 * height,
+              backgroundColor,
             },
             columnStyle,
           ]}
@@ -63,6 +62,7 @@ export function GridLines({ grid, bounds, pointsPerMeter, scale }: LinesProps) {
               left: -width,
               height: 1,
               width: 3 * width,
+              backgroundColor,
             },
             rowStyle,
           ]}
@@ -145,6 +145,7 @@ type NameProps = {
 };
 
 function Name({ name, index, axis, center, length, scale }: NameProps) {
+  const color = useMapColors().gridName;
   const style = useAnimatedStyle(() => {
     const position = center * scale.get() - GRID_BAR / 2;
     const every = Math.ceil(MIN_DISTANCE / (length * scale.get()));
@@ -156,7 +157,7 @@ function Name({ name, index, axis, center, length, scale }: NameProps) {
   });
   return (
     <Animated.View style={[styles.name, style]}>
-      <Text allowFontScaling={false} style={styles.text}>
+      <Text allowFontScaling={false} style={[styles.text, { color }]}>
         {name}
       </Text>
     </Animated.View>
@@ -164,7 +165,7 @@ function Name({ name, index, axis, center, length, scale }: NameProps) {
 }
 
 const styles = StyleSheet.create({
-  line: { position: "absolute", backgroundColor: LINE_COLOR },
+  line: { position: "absolute" },
   // Both bars leave out the corner where they meet.
   bar: { position: "absolute", overflow: "hidden" },
   columns: { left: GRID_BAR, right: 0, top: 0, height: GRID_BAR },
@@ -179,5 +180,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  text: { color: NAME_COLOR, fontSize: 14, fontWeight: "700" },
+  text: { fontSize: 14, fontWeight: "700" },
 });

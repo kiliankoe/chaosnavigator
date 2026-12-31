@@ -1,5 +1,6 @@
 import { Stack, useTheme } from "expo-router";
 import { Platform } from "react-native";
+import { HAS_DARK_TILES } from "@/map/colors";
 import { SHEET_DETENTS } from "@/map/layout";
 
 // Puts the map below a place that is opened by its address.
@@ -29,8 +30,11 @@ export default function MapLayout() {
           sheetGrabberVisible: true,
           // A flick moves it out of the way, only its button closes it.
           gestureEnabled: false,
-          // The light map would shine through and make text hard to read.
-          contentStyle: dark ? { backgroundColor: colors.card } : undefined,
+          // A light map would shine through and make text hard to read.
+          contentStyle:
+            dark && !HAS_DARK_TILES
+              ? { backgroundColor: colors.card }
+              : undefined,
         }}
       />
     </Stack>
