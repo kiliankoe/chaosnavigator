@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import config from "@/config/config.json";
-import type { Parse } from "@/schedule/download";
-import { C3NAV_OPTIONS } from "./c3nav";
+import type { Parse } from "./download";
 
 type Answer<T> =
   | { content: T; problem: null }
   | { content: null; problem: "unknown" | "failed" | null };
+
+const TIMEOUT_MS = 30_000;
 
 const PENDING: Answer<never> = { content: null, problem: null };
 
@@ -26,23 +26,14 @@ function subscribe(listener: () => void) {
 }
 
 async function ask<T>(
-  path: string,
+  url: string,
   parse: Parse<T>,
-  body: string | undefined,
+  options: RequestInit | undefined,
 ): Promise<Answer<T>> {
   try {
-    // Not from the recordings, since there are too many places to record.
-    const response = await fetch(`${config.c3navUrl}/api/v2${path}`, {
-      ...C3NAV_OPTIONS,
-      ...(body && {
-        method: "POST",
-        headers: {
-          ...C3NAV_OPTIONS.headers,
-          "Content-Type": "application/json",
-        },
-        body,
-      }),
-      signal: AbortSignal.timeout(C3NAV_OPTIONS.timeoutMs),
+    const response = await fetch(url, {
+      ...options,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (response.status === 404) return { content: null, problem: "unknown" };
     if (!response.ok) return { content: null, problem: "failed" };
@@ -53,16 +44,17 @@ async function ask<T>(
 }
 
 /**
- * Asks c3nav about the one thing someone is looking at, or nothing without a
- * path. Not limited like other downloads, because nothing is asked again
+ * Asks a server about the one thing someone is looking at, or nothing without
+ * an address. Not limited like other downloads, because nothing is asked again
  * without a tap. Screens that ask for the same share the answer.
  */
 export function useAnswer<T>(
-  path: string | null,
+  url: string | null,
   parse: Parse<T>,
-  body?: string,
+  /** Has to stay the same object as long as the body is the same. */
+  options?: RequestInit,
 ) {
-  const key = `${path} ${body ?? ""}`;
+  const key = `${url} ${options?.body ?? ""}`;
   const answer = useSyncExternalStore(subscribe, () => answers.get(key)) as
     | Answer<T>
     | undefined;
@@ -70,12 +62,12 @@ export function useAnswer<T>(
   const request = useCallback(
     async (isRetry: boolean) => {
       const known = answers.get(key);
-      if (!path || known === PENDING) return;
+      if (!url || known === PENDING) return;
       if (known?.content && !isRetry) return;
       keep(key, PENDING);
-      keep(key, await ask(path, parse, body));
+      keep(key, await ask(url, parse, options));
     },
-    [key, path, parse, body],
+    [key, url, parse, options],
   );
   useEffect(() => {
     request(false);

@@ -2,7 +2,7 @@ import { fromJson } from "@/schedule/download";
 import type { Place } from "./map";
 import { parseRoute } from "./route";
 import { findPlace, isPoint } from "./selection";
-import { useAnswer } from "./use-answer";
+import { useC3nav } from "./use-c3nav";
 
 const readRoute = fromJson(parseRoute);
 
@@ -16,7 +16,7 @@ export function useRoute(
   const idOf = (slug: string) => findPlace(slug, places ?? [])?.id ?? slug;
   // Only points can be sent without knowing the places.
   const isKnown = from && to && (places || (isPoint(from) && isPoint(to)));
-  return useAnswer(
+  return useC3nav(
     isKnown ? "/routing/route/" : null,
     readRoute,
     from && to

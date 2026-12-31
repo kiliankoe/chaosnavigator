@@ -20,7 +20,7 @@ import { findPlace, isPoint } from "./selection";
 import { Actions, Failure, Heading } from "./sheet-parts";
 import { addressOf, showOnMap, showRoute } from "./show-on-map";
 import { StartPicker } from "./start-picker";
-import { useAnswer } from "./use-answer";
+import { useC3nav } from "./use-c3nav";
 import { useMap } from "./use-map";
 
 const readDetails = fromJson(parseDetails);
@@ -57,7 +57,7 @@ export function PlaceDetails() {
 }
 
 function KnownPlace({ place, places }: { place: Place; places: Place[] }) {
-  const { content, problem, retry } = useAnswer(
+  const { content, problem, retry } = useC3nav(
     `/map/locations/${place.id}/display/`,
     readDetails,
   );
@@ -109,7 +109,7 @@ function placesOf(ids: number[], places: Place[]) {
 
 /** A point that was tapped or shared, or a place the app does not know. */
 function Point({ slug, places }: { slug: string; places: Place[] }) {
-  const { content, problem, retry } = useAnswer(
+  const { content, problem, retry } = useC3nav(
     `/map/locations/by-slug/${encodeURIComponent(slug)}/`,
     readLocation,
   );
