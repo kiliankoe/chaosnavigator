@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { readJson, writeJson } from "./stored-json";
 
 /** `read` returns null when nothing was stored. Both may throw. */
 export type IdStorage = {
@@ -21,13 +22,8 @@ export type StoredIds = {
 
 const storedSchema = z.array(z.string());
 
-function load(storage: IdStorage): ReadonlySet<string> {
-  try {
-    return new Set(storedSchema.parse(JSON.parse(storage.read() ?? "[]")));
-  } catch {
-    return new Set();
-  }
-}
+const load = (storage: IdStorage): ReadonlySet<string> =>
+  new Set(readJson(storage, storedSchema) ?? []);
 
 /**
  * Reads what was stored. Unreadable content counts as no IDs. When
@@ -42,11 +38,7 @@ export function createStoredIds(storage: IdStorage): StoredIds {
   };
   storage.subscribe?.(() => change(load(storage)));
   const store = (next: ReadonlySet<string>) => {
-    try {
-      storage.write(JSON.stringify([...next]));
-    } catch {
-      // The next change stores this one as well.
-    }
+    writeJson(storage, [...next]);
     change(next);
   };
 
