@@ -2,5 +2,9 @@
   "c3navUrl": "https://40c3.c3nav.de",
   "engelsystemUrl": "https://engel.events.ccc.de",
   "scheduleUrl": "https://fahrplan.events.ccc.de/congress/2026/schedules/schedule.v2.json",
-  "profilesUrl": "https://api.events.ccc.de/congress/2026/schedule.json"
+  "profilesUrl": "https://api.events.ccc.de/congress/2026/schedule.json",
+  "streamsUrl": "https://streaming.media.ccc.de/streams/v2.json",
+  "recordingsUrl": "https://api.media.ccc.de/public/conferences/40c3",
+  "recordingUrl": "https://api.media.ccc.de/public/events",
+  "reliveUrl": "https://cdn.c3voc.de/relive/40c3/index.json"
 }

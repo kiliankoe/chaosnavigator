@@ -1,5 +1,6 @@
 import { useNavigation, useRouter } from "expo-router";
 import { ActionButton } from "@/components/action-button";
+import type { Tab } from "@/components/tab";
 
 // Expo Router does not export the type of its stack navigation.
 type StackNavigation = { popToTop(): void };
@@ -10,7 +11,7 @@ export function ShowInCalendar({
   ...target
 }: {
   /** The tab that shows the details. */
-  tab: "angel" | "calendar" | "search";
+  tab: Tab | "angel";
 } & ({ session: string } | { shift: string })) {
   const router = useRouter();
   const navigation = useNavigation<StackNavigation>();

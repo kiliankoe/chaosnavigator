@@ -25,9 +25,14 @@ nav() { fetch "c3nav/$1" "$c3nav/$2" -H 'X-API-Key: anonymous' "${@:3}"; }
 
 # Snapshot first, so that a later failure cannot lose it.
 fetch schedule/schedule.v2.json "https://fahrplan.events.ccc.de/congress/$year/schedules/schedule.v2.json"
-fetch media/streams.json "https://streaming.media.ccc.de/streams/v2.json"
-mkdir -p "$snapshot"
-cp "$out/schedule/schedule.v2.json" "$out/media/streams.json" "$snapshot/"
+fetch "${snapshot#"$out/"}/streams.json" "https://streaming.media.ccc.de/streams/v2.json"
+cp "$out/schedule/schedule.v2.json" "$snapshot/"
+mkdir -p "$out/media"
+# Empty outside of the event, while recorded mode needs streams to show.
+if jq -e 'length > 0' "$snapshot/streams.json" >/dev/null; then
+  cp "$snapshot/streams.json" "$out/media/"
+fi
+fetch media/relive.json "https://cdn.c3voc.de/relive/$event/index.json"
 
 fetch schedule/schedule.json "$api/schedule.json"
 # People come and go in the schedule, so earlier pictures are kept.

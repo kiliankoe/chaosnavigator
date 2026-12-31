@@ -11,6 +11,7 @@ import { FavoriteButton } from "@/favorites/favorite-button";
 import { placeOf, slugOf } from "@/map/places";
 import { showOnMap } from "@/map/show-on-map";
 import { usePlaces } from "@/map/use-map";
+import { SessionVideo } from "@/media/session-video";
 import { PersonPill } from "@/people/person-pill";
 import { formatPeriod } from "@/schedule/format";
 import type { Session } from "@/schedule/schedule";
@@ -49,6 +50,7 @@ export function SessionDetails({ tab }: { tab: Tab }) {
     session.place,
     session.track?.name,
     languages(session),
+    session.recording === "refused" ? "Not streamed or recorded" : null,
   ].filter(Boolean);
 
   return (
@@ -97,6 +99,8 @@ export function SessionDetails({ tab }: { tab: Tab }) {
             />
           ) : null}
         </View>
+
+        <SessionVideo session={session} schedule={schedule} />
 
         {texts.map((markdown) => (
           <Markdown key={markdown} base={session.url}>

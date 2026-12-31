@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 import type { Tab } from "@/components/tab";
 import { FavoriteStar } from "@/favorites/favorite-star";
 import { useIsFavorite } from "@/favorites/use-favorites";
+import { useHasRecording } from "@/media/use-media";
 import { formatPeriod } from "@/schedule/format";
 import type { Schedule, Session } from "@/schedule/schedule";
 import { SessionLink } from "./session-link";
@@ -25,6 +26,7 @@ export function SessionRow({
   const { colors } = useTheme();
   const time = formatPeriod(session, schedule);
   const hasEnded = session.end <= now;
+  const hasRecording = useHasRecording(session, now);
   const isFavorite = useIsFavorite(session.id);
 
   return (
@@ -53,6 +55,11 @@ export function SessionRow({
           {session.people.map(({ name }) => name).join(", ")}
         </Text>
       ) : null}
+      {hasRecording ? (
+        <Text style={[styles.recording, { color: colors.primary }]}>
+          Recording available
+        </Text>
+      ) : null}
       <Text style={[styles.detail, { color: colors.text }]}>
         {[hasEnded && saysEnded && "Ended", time, session.place]
           .filter(Boolean)
@@ -71,5 +78,6 @@ const styles = StyleSheet.create({
   },
   heading: { flexDirection: "row", alignItems: "center", gap: 8 },
   title: { flex: 1, fontSize: 17 },
+  recording: { fontSize: 15 },
   detail: { fontSize: 15, opacity: 0.6 },
 });

@@ -17,7 +17,16 @@
     "plugins": [
       "expo-router",
       "expo-image",
-      ["expo-secure-store", { "faceIDPermission": false }]
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
+      [
+        "expo-video",
+        { "supportsPictureInPicture": true, "supportsBackgroundPlayback": true }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
