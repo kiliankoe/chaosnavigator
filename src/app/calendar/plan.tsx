@@ -31,10 +31,12 @@ export default function PlanScreen() {
       shift,
     })),
   ];
-  const sections = agenda(schedule.days, entries, now).map(({ day, data }) => ({
-    title: day === null ? "Ended" : formatDay(day),
-    data,
-  }));
+  const sections = agenda(schedule.days, entries, now).map(
+    ({ day, hasEnded, data }) => ({
+      title: hasEnded ? `${formatDay(day)}, ended` : formatDay(day),
+      data,
+    }),
+  );
 
   return (
     <BesideTabBar>

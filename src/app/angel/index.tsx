@@ -38,8 +38,8 @@ function Shifts({ schedule }: { schedule: Schedule }) {
   const refreshControl = usePullToRefresh("shifts");
 
   const sections = agenda(schedule.days, shifts ?? [], now).map(
-    ({ day, data }) => ({
-      title: day === null ? "Ended" : formatDay(day),
+    ({ day, hasEnded, data }) => ({
+      title: hasEnded ? `${formatDay(day)}, ended` : formatDay(day),
       data,
     }),
   );
