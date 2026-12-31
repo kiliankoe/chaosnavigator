@@ -555,8 +555,10 @@ function TileImage({
     }),
   );
 
+  const hasFailed = useRef(false);
   useEffect(() => {
     isGone.current = false;
+    hasFailed.current = false;
     return () => {
       isGone.current = true;
       tile.stop();
@@ -564,7 +566,7 @@ function TileImage({
   }, [tile]);
 
   useEffect(() => {
-    if (mayLoad) return;
+    if (mayLoad || hasFailed.current) return;
     let isCurrent = true;
     Image.getCachePathAsync(cacheKey).then((path) => {
       if (!isCurrent) return;
@@ -585,7 +587,12 @@ function TileImage({
         if (cacheType === "none") tile.succeeded();
         else tile.stop();
       }}
-      onError={() => tile.failed()}
+      onError={() => {
+        hasFailed.current = true;
+        tile.failed();
+        // Any change to an image with a source would request it at once.
+        setMayLoad(false);
+      }}
       style={[styles.placed, position]}
     />
   );
